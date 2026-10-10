@@ -81,15 +81,16 @@ export async function POST(request: NextRequest) {
 
       if (process.env.NODE_ENV !== 'test' && parsed.data.settings.wali_kelas?.trim() && auth.session) {
         try {
+          const session = auth.session;
           const newName = parsed.data.settings.wali_kelas.trim();
           const accounts = await getAccountsDAL();
           let changed = false;
           const nextAccounts = accounts.map((acc) => {
             const isMatch =
-              acc.uid === auth.session?.uid ||
-              (Boolean(auth.session?.email) &&
+              acc.uid === session.uid ||
+              (Boolean(session.email) &&
                 Boolean(acc.email) &&
-                acc.email.toLowerCase() === auth.session.email.toLowerCase());
+                acc.email.toLowerCase() === session.email.toLowerCase());
             if (isMatch && acc.name !== newName) {
               changed = true;
               return { ...acc, name: newName };
