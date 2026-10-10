@@ -208,9 +208,9 @@ export function canAccessClass(session: UserSession | null | undefined, targetCl
   return canReadClass(session, targetClassId);
 }
 
-// Preset Akun untuk Pengujian Cepat & Demonstrasi Role
+// Direktori Akun Sekolah Sah (Tanpa Akun Dummy)
 export const DEFAULT_USER_SESSION: UserSession = {
-  uid: 'USR_001',
+  uid: 'aKyL89bhK0VPsZr6xmmEwzZFCZZ2',
   name: 'Unggaran, S.Pd.',
   email: 'unggaran.sditbm@gmail.com',
   role: 'superuser',
@@ -219,43 +219,15 @@ export const DEFAULT_USER_SESSION: UserSession = {
 
 export const PRESET_ACCOUNTS: UserSession[] = [
   {
-    uid: 'USR_001',
+    uid: 'aKyL89bhK0VPsZr6xmmEwzZFCZZ2',
     name: 'Unggaran, S.Pd.',
     email: 'unggaran.sditbm@gmail.com',
     role: 'superuser',
     assignedClass: '3A'
   },
   {
-    uid: 'USR_KEPSEK',
-    name: 'Dra. Hj. Nurhayati, M.Pd.',
-    email: 'nurhayati.kepsek@sditbm.sch.id',
-    role: 'kepala_sekolah',
-    assignedClass: '3A'
-  },
-  {
-    uid: 'USR_OPERATOR',
-    name: 'Rizky Pratama, S.Kom.',
-    email: 'rizky.operator@sditbm.sch.id',
-    role: 'operator',
-    assignedClass: '3A'
-  },
-  {
-    uid: 'USR_003',
-    name: 'Ahmad Fauzi, S.Pd.',
-    email: 'ahmad.fauzi@guru.sch.id',
-    role: 'guru_kelas',
-    assignedClass: '1A'
-  },
-  {
-    uid: 'USR_006',
-    name: 'Dewi Lestari, S.Pd.',
-    email: 'dewi.lestari@guru.sch.id',
-    role: 'guru_kelas',
-    assignedClass: '2B'
-  },
-  {
-    uid: 'USR_PJOK_1',
-    name: 'Anur Auliya, S.Pd. (PJOK 1-3)',
+    uid: '80dPt9k7RgVnJAl8mrDkuwILd6t1',
+    name: 'Anur Auliya, S.Pd.',
     email: 'anur.auliya01@gmail.com',
     role: 'guru_mapel',
     assignedClass: '1A',
@@ -263,60 +235,28 @@ export const PRESET_ACCOUNTS: UserSession[] = [
     assignedGradeLevel: '1-3'
   },
   {
-    uid: 'USR_PJOK_2',
-    name: 'Bambang Irawan, S.Pd. (PJOK 4-6)',
-    email: 'bambang.pjok@guru.sch.id',
-    role: 'guru_mapel',
-    assignedClass: '4A',
-    subject: 'PJOK',
-    assignedGradeLevel: '4-6'
-  },
-  {
-    uid: 'USR_PAI_1',
-    name: 'Ustadz Mansyur, S.Pd.I. (PAI 1-3)',
-    email: 'mansyur.pai@guru.sch.id',
-    role: 'guru_mapel',
-    assignedClass: '1A',
-    subject: 'PAI',
-    assignedGradeLevel: '1-3'
-  },
-  {
-    uid: 'USR_PAI_2',
-    name: 'Ustadzah Fatimah, M.Pd.I. (PAI 4-6)',
-    email: 'fatimah.pai@guru.sch.id',
-    role: 'guru_mapel',
-    assignedClass: '4A',
-    subject: 'PAI',
-    assignedGradeLevel: '4-6'
-  },
-  {
-    uid: 'USR_004',
-    name: 'Rahmat Hidayat, S.Kom.',
-    email: 'rahmat.komputer@guru.sch.id',
-    role: 'guru_mapel',
-    assignedClass: '1A',
-    subject: 'Komputer',
-    assignedGradeLevel: 'all'
-  },
-  {
-    uid: 'USR_007',
-    name: 'Siti Aminah, S.Pd.',
-    email: 'siti.inggris@guru.sch.id',
-    role: 'guru_mapel',
-    assignedClass: '1A',
-    subject: 'Bahasa Inggris',
-    assignedGradeLevel: 'all'
-  },
-  {
-    uid: 'USR_008',
-    name: 'Ustadz Zulkifli, Lc.',
-    email: 'zulkifli.arab@guru.sch.id',
-    role: 'guru_mapel',
-    assignedClass: '1A',
-    subject: 'Bahasa Arab',
-    assignedGradeLevel: 'all'
+    uid: '5J097jU99bf51t2GpxupZ6v92uK2',
+    name: 'Dina Maria, S.Pd.',
+    email: 'dinamariaa79@gmail.com',
+    role: 'guru_kelas',
+    assignedClass: '3A'
   }
 ];
+
+const LEGACY_DEMO_UIDS = new Set([
+  'USR_001',
+  'USR_KEPSEK',
+  'USR_OPERATOR',
+  'USR_003',
+  'USR_006',
+  'USR_PJOK_1',
+  'USR_PJOK_2',
+  'USR_PAI_1',
+  'USR_PAI_2',
+  'USR_004',
+  'USR_007',
+  'USR_008'
+]);
 
 export const SPECIALIST_SUBJECTS: SpecialistSubject[] = ['PJOK', 'PAI', 'Komputer', 'Bahasa Inggris', 'Bahasa Arab'];
 
@@ -326,9 +266,12 @@ export function getStoredAccounts(): UserSession[] {
     const raw = localStorage.getItem('simni_accounts');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const cleaned = parsed.filter((a: UserSession) => a && !LEGACY_DEMO_UIDS.has(a.uid));
+        if (cleaned.length > 0) return cleaned;
+      }
     }
-  } catch (e) {
+  } catch {
     // fallback
   }
   return PRESET_ACCOUNTS;
@@ -347,26 +290,7 @@ export function canManageStudents(role: UserRole): boolean {
   return role === 'superuser' || role === 'operator' || role === 'guru_kelas';
 }
 
-export const INITIAL_PROPOSALS: StudentPromotionProposal[] = [
-  {
-    id: 'PROP_INIT_1B',
-    fromClass: '1B',
-    submittedBy: 'Ahmad Fauzi, S.Pd.',
-    submittedByUid: 'USR_003',
-    sourceAcademicYear: '2026-2027',
-    targetAcademicYear: '2027-2028',
-    status: 'pending',
-    submittedAt: '2026-09-30T10:00:00.000Z',
-    notes: 'Pemilahan rombel siswa 1B naik ke kelas 2: sebagian ke paralel 2A, sebagian tetap di 2B.',
-    students: [
-      { nisn: '0123456781', namaLengkap: 'Ahmad Fauzan Pratama', currentClass: '1B', targetClass: '2A', keterangan: 'Pindah ke paralel 2A' },
-      { nisn: '0123456782', namaLengkap: 'Aisyah Putri Azzahra', currentClass: '1B', targetClass: '2B', keterangan: 'Tetap paralel B (2B)' },
-      { nisn: '0123456783', namaLengkap: 'Bilal Al-Ghifari', currentClass: '1B', targetClass: '2A', keterangan: 'Pindah ke paralel 2A' },
-      { nisn: '0123456784', namaLengkap: 'Fathimah Nurul Izzah', currentClass: '1B', targetClass: '2B', keterangan: 'Tetap paralel B (2B)' },
-      { nisn: '0123456785', namaLengkap: 'Muhammad Rayhan Pratama', currentClass: '1B', targetClass: '2B', keterangan: 'Tetap paralel B (2B)' }
-    ]
-  }
-];
+export const INITIAL_PROPOSALS: StudentPromotionProposal[] = [];
 
 export function getStoredProposals(): StudentPromotionProposal[] {
   if (typeof window === 'undefined') return INITIAL_PROPOSALS;
@@ -374,9 +298,11 @@ export function getStoredProposals(): StudentPromotionProposal[] {
     const raw = localStorage.getItem('simni_student_proposals');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((p: StudentPromotionProposal) => p && p.id !== 'PROP_INIT_1B');
+      }
     }
-  } catch (e) {
+  } catch {
     // fallback
   }
   return INITIAL_PROPOSALS;
@@ -391,28 +317,7 @@ export function saveStoredProposals(proposals: StudentPromotionProposal[]): void
   }
 }
 
-export const INITIAL_ALUMNI: import('@/types/student').AlumniRecord[] = [
-  {
-    id: 'ALUMNI_2025_001',
-    nisn: '0098765431',
-    namaLengkap: 'Zaidan Al-Farisi',
-    kelasTerakhir: '6A',
-    tahunLulus: '2025-2026',
-    tanggalLulus: '2026-06-20',
-    diprosesOleh: 'Superuser (Budi Santoso, S.Pd.)',
-    keterangan: 'Lulus angkatan 2025/2026 dengan predikat memuaskan'
-  },
-  {
-    id: 'ALUMNI_2025_002',
-    nisn: '0098765432',
-    namaLengkap: 'Khadijah Al-Kubro',
-    kelasTerakhir: '6B',
-    tahunLulus: '2025-2026',
-    tanggalLulus: '2026-06-20',
-    diprosesOleh: 'Superuser (Budi Santoso, S.Pd.)',
-    keterangan: 'Lulus angkatan 2025/2026'
-  }
-];
+export const INITIAL_ALUMNI: import('@/types/student').AlumniRecord[] = [];
 
 export function getStoredAlumni(): import('@/types/student').AlumniRecord[] {
   if (typeof window === 'undefined') return INITIAL_ALUMNI;
@@ -420,9 +325,14 @@ export function getStoredAlumni(): import('@/types/student').AlumniRecord[] {
     const raw = localStorage.getItem('simni_alumni_records');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (a: import('@/types/student').AlumniRecord) =>
+            a && a.id !== 'ALUMNI_2025_001' && a.id !== 'ALUMNI_2025_002'
+        );
+      }
     }
-  } catch (e) {}
+  } catch {}
   return INITIAL_ALUMNI;
 }
 
@@ -435,20 +345,7 @@ export function saveStoredAlumni(alumni: import('@/types/student').AlumniRecord[
   }
 }
 
-export const INITIAL_MUTATIONS: import('@/types/student').StudentMutationRecord[] = [
-  {
-    id: 'MUT_001',
-    nisn: '0112233445',
-    namaLengkap: 'Muhammad Yusuf Al-Banna',
-    kelasAsal: '3A',
-    tahunAjaran: '2026-2027',
-    alasan: 'Pindah domisili mengikuti tugas orang tua ke luar kota',
-    sekolahTujuan: 'SDIT Luqman Al-Hakim Surabaya',
-    tanggalMutasi: '2026-08-15',
-    dicatatOleh: 'Superuser (Budi Santoso, S.Pd.)',
-    tipe: 'mutasi_keluar'
-  }
-];
+export const INITIAL_MUTATIONS: import('@/types/student').StudentMutationRecord[] = [];
 
 export function getStoredMutations(): import('@/types/student').StudentMutationRecord[] {
   if (typeof window === 'undefined') return INITIAL_MUTATIONS;
@@ -456,9 +353,11 @@ export function getStoredMutations(): import('@/types/student').StudentMutationR
     const raw = localStorage.getItem('simni_mutation_records');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((m: import('@/types/student').StudentMutationRecord) => m && m.id !== 'MUT_001');
+      }
     }
-  } catch (e) {}
+  } catch {}
   return INITIAL_MUTATIONS;
 }
 

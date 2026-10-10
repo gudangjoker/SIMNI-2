@@ -32,7 +32,7 @@ function validateEnv() {
       process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'admin-kelas-3a.firebaseapp.com',
     NEXT_PUBLIC_FIREBASE_DATABASE_URL:
       process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
-      'https://admin-kelas-3a-default-rtdb.asia-southeast1.firebasedatabase.app',
+      'https://simni-pro-app-default-rtdb.asia-southeast1.firebasedatabase.app',
     NEXT_PUBLIC_FIREBASE_PROJECT_ID:
       process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'admin-kelas-3a',
     NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:

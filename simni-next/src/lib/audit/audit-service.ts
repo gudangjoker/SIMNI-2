@@ -45,9 +45,6 @@ export interface AuditLogEntry {
  * Records immutable operational logs to the central database.
  */
 export async function logAuditEvent(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>): Promise<void> {
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT_KEY && process.env.NODE_ENV !== 'test') {
-    return;
-  }
   try {
     const { adminDatabase } = getFirebaseAdmin();
     const timestamp = Date.now();
@@ -71,9 +68,6 @@ export async function getAuditLogs(
   workspaceId = 'admin-kelas-3a',
   limit = 100
 ): Promise<AuditLogEntry[]> {
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT_KEY && process.env.NODE_ENV !== 'test') {
-    return [];
-  }
   try {
     const { adminDatabase } = getFirebaseAdmin();
     const ref = adminDatabase.ref(`auditLogs/${workspaceId}`);

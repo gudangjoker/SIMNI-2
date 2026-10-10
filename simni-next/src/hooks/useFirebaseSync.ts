@@ -222,6 +222,53 @@ export function useFirebaseSync() {
       }
     });
 
+    // 4. Sync Administrative Collections (Accounts, Proposals, Alumni, Mutations) from Firebase RTDB
+    if (process.env.NODE_ENV !== 'test') {
+      try {
+        const accountsRef = ref(database, 'administrativeOperations/accounts/users');
+        const unsubAccounts = onValue(accountsRef, (snap) => {
+          if (!isMountedRef.current) return;
+          const raw = snap.val();
+          if (raw) {
+            const list = Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
+            if (list.length > 0) {
+              useAppStore.getState().setAccounts(list as AppState['accounts']);
+            }
+          }
+        });
+        unsubs.push(unsubAccounts);
+
+        const proposalsRef = ref(database, 'administrativeOperations/promotions/proposals');
+        const unsubProposals = onValue(proposalsRef, (snap) => {
+          if (!isMountedRef.current) return;
+          const raw = snap.val();
+          const list = !raw ? [] : Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
+          useAppStore.setState({ proposals: list as AppState['proposals'] });
+        });
+        unsubs.push(unsubProposals);
+
+        const alumniRef = ref(database, 'administrativeOperations/alumni/records');
+        const unsubAlumni = onValue(alumniRef, (snap) => {
+          if (!isMountedRef.current) return;
+          const raw = snap.val();
+          const list = !raw ? [] : Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
+          useAppStore.setState({ alumni: list as AppState['alumni'] });
+        });
+        unsubs.push(unsubAlumni);
+
+        const mutationsRef = ref(database, 'administrativeOperations/mutations/records');
+        const unsubMutations = onValue(mutationsRef, (snap) => {
+          if (!isMountedRef.current) return;
+          const raw = snap.val();
+          const list = !raw ? [] : Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
+          useAppStore.setState({ mutations: list as AppState['mutations'] });
+        });
+        unsubs.push(unsubMutations);
+      } catch (adminSyncErr) {
+        console.warn('[Sync] Administrative listener warning:', adminSyncErr);
+      }
+    }
+
     return () => {
       isMountedRef.current = false;
       unsubs.forEach((u) => u());

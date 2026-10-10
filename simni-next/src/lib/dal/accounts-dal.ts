@@ -3,10 +3,18 @@ import { dalGetAdministrative, dalSetAdministrative, dalTransactionAdministrativ
 import { UserSession, ClassId, SpecialistSubject, SpecialistGradeLevel } from '@/types/auth';
 import { PRESET_ACCOUNTS } from '@/lib/auth/access-policy';
 
+function normalizeAccountsList(raw: unknown): UserSession[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.filter(Boolean) as UserSession[];
+  if (typeof raw === 'object') return Object.values(raw as Record<string, UserSession>).filter(Boolean);
+  return [];
+}
+
 export async function getAccountsDAL(): Promise<UserSession[]> {
   try {
-    const data = await dalGetAdministrative<UserSession[]>('accounts/users');
-    return data && data.length > 0 ? data : PRESET_ACCOUNTS;
+    const data = await dalGetAdministrative<UserSession[] | Record<string, UserSession>>('accounts/users');
+    const list = normalizeAccountsList(data);
+    return list.length > 0 ? list : PRESET_ACCOUNTS;
   } catch (err) {
     if (process.env.NODE_ENV === 'test' || process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
       throw err;
@@ -25,8 +33,9 @@ export async function updateUserAssignmentDAL(
   subject?: SpecialistSubject,
   assignedGradeLevel?: SpecialistGradeLevel
 ): Promise<boolean> {
-  await dalTransactionAdministrative<UserSession[]>('accounts/users', (current) => {
-    const list = current && current.length > 0 ? current : PRESET_ACCOUNTS;
+  await dalTransactionAdministrative<UserSession[] | Record<string, UserSession>>('accounts/users', (current) => {
+    const normalized = normalizeAccountsList(current);
+    const list = normalized.length > 0 ? normalized : PRESET_ACCOUNTS;
     return list.map((acc) => {
       if (acc.uid === uid) {
         return {
