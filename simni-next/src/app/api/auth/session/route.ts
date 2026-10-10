@@ -5,6 +5,7 @@ import { workspaceIdForClass, workspaceIdForSpecialist } from '@/lib/auth/worksp
 import { toSafeUserDTO } from '@/lib/security/dto';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { getFirebaseAdmin } from '@/lib/firebase/admin';
+import { env } from '@/lib/env';
 import { UserSession } from '@/types/auth';
 import { z } from 'zod';
 import { rateLimit } from '@/lib/security/rate-limit';
@@ -18,6 +19,53 @@ const CreateSessionSchema = z
     idToken: z.string().min(1, 'Firebase ID token wajib disertakan.')
   })
   .strict();
+
+interface VerifiedTokenIdentity {
+  uid: string;
+  email?: string;
+  email_verified?: boolean;
+}
+
+async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedTokenIdentity> {
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY || process.env.NODE_ENV === 'test') {
+    const { adminAuth } = getFirebaseAdmin();
+    return await adminAuth.verifyIdToken(idToken, true);
+  }
+
+  const verifyRes = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(env.NEXT_PUBLIC_FIREBASE_API_KEY)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+      cache: 'no-store'
+    }
+  );
+
+  if (!verifyRes.ok) {
+    throw new Error('Token autentikasi ditolak oleh Firebase Identity Toolkit.');
+  }
+
+  const verifyData = (await verifyRes.json()) as {
+    users?: Array<{
+      localId?: string;
+      email?: string;
+      emailVerified?: boolean;
+      disabled?: boolean;
+    }>;
+  };
+
+  const account = verifyData.users?.[0];
+  if (!account?.localId || account.disabled) {
+    throw new Error('Identitas pengguna tidak ditemukan atau telah dinonaktifkan.');
+  }
+
+  return {
+    uid: account.localId,
+    email: account.email,
+    email_verified: Boolean(account.emailVerified)
+  };
+}
 
 /**
  * Server-Side Session API (Master Plan P0 - Section 3.1 & 3.2)
@@ -47,12 +95,10 @@ export async function POST(req: NextRequest) {
 
     const { idToken } = parsed.data;
 
-    // Cryptographically verify Firebase ID token (with revocation check when service account key is available)
-    const { adminAuth } = getFirebaseAdmin();
-    const checkRevoked = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_KEY || process.env.NODE_ENV === 'test');
-    let decodedToken;
+    // Cryptographically verify Firebase ID token
+    let decodedToken: VerifiedTokenIdentity;
     try {
-      decodedToken = await adminAuth.verifyIdToken(idToken, checkRevoked);
+      decodedToken = await verifyFirebaseIdToken(idToken);
     } catch (err: unknown) {
       return apiError('Token autentikasi tidak valid atau telah dicabut.', err instanceof Error ? err.message : undefined, 401);
     }
@@ -95,20 +141,20 @@ export async function POST(req: NextRequest) {
         ? 'ws_admin'
         : workspaceIdForClass(matchedUser.assignedClass);
 
-    // Sync custom claims to Firebase Auth for downstream rules verification
-    try {
-      await adminAuth.setCustomUserClaims(matchedUser.uid, {
-        role: matchedUser.role,
-        workspaceId: wsId,
-        assignedClass: matchedUser.assignedClass,
-        subject: matchedUser.subject || null,
-        gradeLevel: matchedUser.assignedGradeLevel || null
-      });
-    } catch (claimErr) {
-      if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY || process.env.NODE_ENV === 'test') {
+    // Sync custom claims to Firebase Auth for downstream rules verification when service account is configured
+    if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY || process.env.NODE_ENV === 'test') {
+      try {
+        const { adminAuth } = getFirebaseAdmin();
+        await adminAuth.setCustomUserClaims(matchedUser.uid, {
+          role: matchedUser.role,
+          workspaceId: wsId,
+          assignedClass: matchedUser.assignedClass,
+          subject: matchedUser.subject || null,
+          gradeLevel: matchedUser.assignedGradeLevel || null
+        });
+      } catch (claimErr) {
         return apiError('Gagal menyinkronkan hak akses akun.', claimErr, 503);
       }
-      console.warn('[AuthSession] Skipping setCustomUserClaims (FIREBASE_SERVICE_ACCOUNT_KEY not configured).');
     }
 
     // Sign session token (8 hours = 28800s, session version 1)
