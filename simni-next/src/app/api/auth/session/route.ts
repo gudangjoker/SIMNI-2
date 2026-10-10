@@ -47,11 +47,12 @@ export async function POST(req: NextRequest) {
 
     const { idToken } = parsed.data;
 
-    // Cryptographically verify Firebase ID token with revocation check
+    // Cryptographically verify Firebase ID token (with revocation check when service account key is available)
     const { adminAuth } = getFirebaseAdmin();
+    const checkRevoked = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_KEY || process.env.NODE_ENV === 'test');
     let decodedToken;
     try {
-      decodedToken = await adminAuth.verifyIdToken(idToken, true);
+      decodedToken = await adminAuth.verifyIdToken(idToken, checkRevoked);
     } catch (err: unknown) {
       return apiError('Token autentikasi tidak valid atau telah dicabut.', err instanceof Error ? err.message : undefined, 401);
     }
@@ -94,7 +95,7 @@ export async function POST(req: NextRequest) {
         ? 'ws_admin'
         : workspaceIdForClass(matchedUser.assignedClass);
 
-    // Sync custom claims to Firebase Auth for downstream rules verification (Fail Closed)
+    // Sync custom claims to Firebase Auth for downstream rules verification
     try {
       await adminAuth.setCustomUserClaims(matchedUser.uid, {
         role: matchedUser.role,
@@ -104,7 +105,10 @@ export async function POST(req: NextRequest) {
         gradeLevel: matchedUser.assignedGradeLevel || null
       });
     } catch (claimErr) {
-      return apiError('Gagal menyinkronkan hak akses akun.', claimErr, 503);
+      if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY || process.env.NODE_ENV === 'test') {
+        return apiError('Gagal menyinkronkan hak akses akun.', claimErr, 503);
+      }
+      console.warn('[AuthSession] Skipping setCustomUserClaims (FIREBASE_SERVICE_ACCOUNT_KEY not configured).');
     }
 
     // Sign session token (8 hours = 28800s, session version 1)

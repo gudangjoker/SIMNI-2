@@ -22,6 +22,8 @@ const cspHeader = [
 ].join('; ');
 
 const nextConfig: NextConfig = {
+  outputFileTracingRoot: __dirname,
+  serverExternalPackages: ['firebase-admin'],
   turbopack: {
     root: __dirname,
   },

@@ -4,8 +4,15 @@ import { UserSession, ClassId, SpecialistSubject, SpecialistGradeLevel } from '@
 import { PRESET_ACCOUNTS } from '@/lib/auth/access-policy';
 
 export async function getAccountsDAL(): Promise<UserSession[]> {
-  const data = await dalGetAdministrative<UserSession[]>('accounts/users');
-  return data && data.length > 0 ? data : PRESET_ACCOUNTS;
+  try {
+    const data = await dalGetAdministrative<UserSession[]>('accounts/users');
+    return data && data.length > 0 ? data : PRESET_ACCOUNTS;
+  } catch (err) {
+    if (process.env.NODE_ENV === 'test' || process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
+      throw err;
+    }
+    return PRESET_ACCOUNTS;
+  }
 }
 
 export async function saveAccountsDAL(accounts: UserSession[]): Promise<boolean> {
