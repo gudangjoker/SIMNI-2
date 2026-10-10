@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Menu, Lock, RefreshCw, AlertCircle, ShieldAlert, AlertTriangle } from 'lucide-react';
+import { Menu, Lock, RefreshCw, AlertCircle, ShieldAlert, AlertTriangle, LogOut } from 'lucide-react';
 import { useAppStore } from '@/stores/app-store';
 import { useSyncStore } from '@/stores/sync-store';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { ClassId } from '@/types/auth';
 import { canChangeClass } from '@/lib/auth/access-policy';
+import { secureLogout } from '@/lib/auth/secure-logout';
 import { SyncQueueModal } from '@/components/sync/SyncQueueModal';
 
 import { getAllowedClassesForSpecialist, ALL_STANDARD_CLASSES } from '@/lib/auth/workspace-registry';
@@ -117,6 +118,17 @@ export const MobileHeader: React.FC<{ onOpenDrawer: () => void }> = ({ onOpenDra
         </button>
 
         <ThemeToggle />
+
+        <button
+          onClick={() => {
+            void secureLogout();
+          }}
+          className="p-1.5 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+          title="Keluar Akun (Logout)"
+          aria-label="Keluar Akun"
+        >
+          <LogOut className="w-4 h-4" />
+        </button>
       </div>
 
       <SyncQueueModal isOpen={isQueueModalOpen} onClose={() => setIsQueueModalOpen(false)} />

@@ -145,10 +145,24 @@ export const useAppStore = create<AppState>((set) => ({
       if (rawUser) {
         user = JSON.parse(rawUser) as UserSession;
       }
-      // Re-sync user with latest stored accounts in case assignedClass was updated
-      const matched = storedAccounts.find((a) => a.uid === user.uid);
+      // Re-sync user with latest stored accounts in case assignedClass or canonical uid was updated
+      const matched = storedAccounts.find(
+        (a) =>
+          a.uid === user.uid ||
+          (Boolean(user.email) && Boolean(a.email) && a.email.toLowerCase() === user.email.toLowerCase()) ||
+          (user.uid === 'USR_001' && a.uid === 'aKyL89bhK0VPsZr6xmmEwzZFCZZ2')
+      );
       if (matched) {
-        user = { ...user, assignedClass: matched.assignedClass, subject: matched.subject, assignedGradeLevel: matched.assignedGradeLevel };
+        user = {
+          ...user,
+          uid: matched.uid,
+          assignedClass: matched.assignedClass,
+          subject: matched.subject,
+          assignedGradeLevel: matched.assignedGradeLevel
+        };
+        if (rawUser) {
+          localStorage.setItem('simni_current_user', JSON.stringify(user));
+        }
       }
 
       set((state) => ({
@@ -160,6 +174,10 @@ export const useAppStore = create<AppState>((set) => ({
         activeKelas: resolveSafeActiveKelas(user, state.activeKelas),
         academicYear: rawYear || state.academicYear
       }));
+
+      if (rawUser && user.uid) {
+        void mutationQueue.onUserLogin(user.uid);
+      }
     } catch (err) {
       console.error('Failed to parse session from localStorage', err);
     }
@@ -182,7 +200,35 @@ export const useAppStore = create<AppState>((set) => ({
 
   setAccounts: (accounts) => {
     saveStoredAccounts(accounts);
-    set({ accounts });
+    set((state) => {
+      const matched = accounts.find(
+        (a) =>
+          a.uid === state.currentUser.uid ||
+          (Boolean(state.currentUser.email) &&
+            Boolean(a.email) &&
+            a.email.toLowerCase() === state.currentUser.email.toLowerCase()) ||
+          (state.currentUser.uid === 'USR_001' && a.uid === 'aKyL89bhK0VPsZr6xmmEwzZFCZZ2')
+      );
+      if (matched && matched.uid !== state.currentUser.uid) {
+        const nextUser = {
+          ...state.currentUser,
+          uid: matched.uid,
+          assignedClass: matched.assignedClass,
+          subject: matched.subject,
+          assignedGradeLevel: matched.assignedGradeLevel
+        };
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('simni_current_user', JSON.stringify(nextUser));
+          } catch {
+            // ignore
+          }
+        }
+        void mutationQueue.onUserLogin(nextUser.uid);
+        return { accounts, currentUser: nextUser };
+      }
+      return { accounts };
+    });
   },
 
   submitPromotionProposal: (proposal) => {

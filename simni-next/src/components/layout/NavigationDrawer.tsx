@@ -6,11 +6,12 @@ import { usePathname } from 'next/navigation';
 import { 
   LayoutDashboard, Users, CalendarCheck, Award, BookOpen, 
   FileText, GraduationCap, FolderGit2, Settings, ShieldCheck, 
-  X, Sparkles, User, UserCog 
+  X, Sparkles, User, UserCog, LogOut 
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import { useAppStore } from '@/stores/app-store';
 import { isRouteAllowed } from '@/lib/auth/access-policy';
+import { secureLogout } from '@/lib/auth/secure-logout';
 
 interface NavigationDrawerProps {
   isOpen: boolean;
@@ -118,6 +119,20 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
               </Link>
             );
           })}
+        </div>
+
+        {/* Logout Action */}
+        <div className="p-3 border-t border-slate-100 dark:border-zinc-800">
+          <button
+            onClick={() => {
+              onClose();
+              void secureLogout();
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/50 border border-rose-200/80 dark:border-rose-800/60 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            Keluar Akun (Logout)
+          </button>
         </div>
 
         {/* Drawer Footer: Build Identity */}

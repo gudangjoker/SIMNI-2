@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { mutationQueue, QueuedMutation } from '@/lib/sync/mutation-queue';
 import { useSyncStore } from '@/stores/sync-store';
-import { RefreshCw, Trash2, AlertCircle, CheckCircle, Clock, ShieldAlert, AlertTriangle } from 'lucide-react';
+import { secureLogout } from '@/lib/auth/secure-logout';
+import { RefreshCw, Trash2, AlertCircle, CheckCircle, Clock, ShieldAlert, AlertTriangle, LogOut } from 'lucide-react';
 
 interface SyncQueueModalProps {
   isOpen: boolean;
@@ -167,14 +168,25 @@ export const SyncQueueModal: React.FC<SyncQueueModalProps> = ({ isOpen, onClose 
             )}
           </div>
 
-          <button
-            onClick={() => void handleRetryAll()}
-            disabled={loading || isSyncing || mutations.length === 0}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white shadow-sm transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing || loading ? 'animate-spin' : ''}`} />
-            Sinkronkan Semua
-          </button>
+          <div className="flex items-center gap-2">
+            {authRequiredCount > 0 && (
+              <button
+                onClick={() => void secureLogout()}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Login Ulang
+              </button>
+            )}
+            <button
+              onClick={() => void handleRetryAll()}
+              disabled={loading || isSyncing || mutations.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white shadow-sm transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing || loading ? 'animate-spin' : ''}`} />
+              Sinkronkan Semua
+            </button>
+          </div>
         </div>
 
         {/* Mutation Items List */}
