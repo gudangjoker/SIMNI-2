@@ -3,12 +3,18 @@ import { ToastProvider } from '@/components/ui/Toast';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'SIMNI Administrasi Kelas Digital',
+  title: 'SIMNI PRO - Administrasi Kelas Digital',
   description: 'PWA Administrasi Kelas, Presensi, Nilai, Jurnal, dan Evaluasi Kurikulum Merdeka Offline-First.',
   icons: {
-    icon: '/favicon.ico',
+    icon: '/icon.png',
+    shortcut: '/favicon.ico',
+    apple: '/icon.png',
   },
+  manifest: '/manifest.json'
 };
+
+import { AccessGuard } from '@/components/auth/AccessGuard';
+import { PwaRegistrar } from '@/components/pwa/PwaRegistrar';
 
 export default function RootLayout({
   children,
@@ -76,7 +82,10 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-slate-50 dark:bg-black font-sans antialiased" suppressHydrationWarning>
         <ToastProvider>
-          {children}
+          <AccessGuard>
+            {children}
+          </AccessGuard>
+          <PwaRegistrar />
         </ToastProvider>
       </body>
     </html>

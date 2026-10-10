@@ -1,9 +1,26 @@
-﻿export type Role = 'superuser' | 'vip' | 'teacher';
+export type Role = 'superuser' | 'vip' | 'teacher';
+
+export type UserRole = 'superuser' | 'kepala_sekolah' | 'operator' | 'guru_kelas' | 'guru_mapel';
+
+export type SpecialistGradeLevel = '1-3' | '4-6' | 'all';
+
+export type SpecialistSubject = 'PJOK' | 'PAI' | 'Bahasa Inggris' | 'Bahasa Arab' | 'Komputer' | 'Bahasa Sunda' | 'Seni Musik' | 'Seni Rupa';
 
 export type ClassId = 
   | '1A' | '1B' | '2A' | '2B' | '3A' | '3B' 
   | '4A' | '4B' | '5A' | '5B' | '6A' | '6B' 
-  | 'PJOK';
+  | 'PJOK' | 'PAI';
+
+export interface UserSession {
+  uid: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  assignedClass: ClassId;
+  subject?: SpecialistSubject;
+  assignedGradeLevel?: SpecialistGradeLevel;
+  status?: 'active' | 'inactive' | 'pending';
+}
 
 export interface UserProfile {
   uid: string;

@@ -1,0 +1,199 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createSignedSessionToken, verifySignedSessionToken } from '@/lib/auth/session-token';
+import { getAccountsDAL } from '@/lib/dal/accounts-dal';
+import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
+import { toSafeUserDTO } from '@/lib/security/dto';
+import { apiSuccess, apiError } from '@/lib/utils/api-response';
+import { getFirebaseAdmin } from '@/lib/firebase/admin';
+import { UserSession } from '@/types/auth';
+import { z } from 'zod';
+import { rateLimit } from '@/lib/security/rate-limit';
+import { logAuditEvent } from '@/lib/audit/audit-service';
+import { getOrGenerateCorrelationId } from '@/lib/security/correlation';
+
+export const dynamic = 'force-dynamic';
+
+const CreateSessionSchema = z
+  .object({
+    idToken: z.string().min(1, 'Firebase ID token wajib disertakan.')
+  })
+  .strict();
+
+/**
+ * Server-Side Session API (Master Plan P0 - Section 3.1 & 3.2)
+ * Client CANNOT create session cookies or supply raw uids/roles.
+ * Server cryptographically verifies Firebase ID token, queries authoritative DAL,
+ * syncs custom claims to Firebase Auth, and issues an HttpOnly signed cookie.
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
+    const limitCheck = await rateLimit(`session_auth_${ip}`, 10, 60);
+    if (!limitCheck.allowed) {
+      return apiError(`Terlalu banyak percobaan autentikasi. Silakan tunggu ${limitCheck.retryAfterSec} detik.`, undefined, 429);
+    }
+
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return apiError('Permintaan tidak memiliki payload JSON yang valid.', undefined, 400);
+    }
+
+    const parsed = CreateSessionSchema.safeParse(body);
+    if (!parsed.success) {
+      return apiError('Payload sesi tidak valid: idToken wajib disertakan dan tidak boleh menyertakan field tambahan.', undefined, 400);
+    }
+
+    const { idToken } = parsed.data;
+
+    // Cryptographically verify Firebase ID token with revocation check
+    const { adminAuth } = getFirebaseAdmin();
+    let decodedToken;
+    try {
+      decodedToken = await adminAuth.verifyIdToken(idToken, true);
+    } catch (err: unknown) {
+      return apiError('Token autentikasi tidak valid atau telah dicabut.', err instanceof Error ? err.message : undefined, 401);
+    }
+
+    const { uid, email } = decodedToken;
+    if (!uid) {
+      return apiError('Token autentikasi tidak memiliki identitas pengguna yang sah.', undefined, 401);
+    }
+
+    const requireVerified = process.env.REQUIRE_EMAIL_VERIFIED === 'true';
+    if (requireVerified && decodedToken.email_verified !== true) {
+      return apiError('Email akun belum terverifikasi.', undefined, 401);
+    }
+
+    // Lookup authoritative user account from DAL (Source of Truth - Fail Closed)
+    let accounts: UserSession[];
+    try {
+      accounts = await getAccountsDAL();
+    } catch (err: unknown) {
+      return apiError('Layanan direktori akun sementara tidak tersedia.', err instanceof Error ? err.message : undefined, 503);
+    }
+
+    const matchedUser = accounts.find(
+      (a) => a.uid === uid || (email && a.email && a.email.toLowerCase() === email.toLowerCase())
+    );
+
+    if (!matchedUser) {
+      return apiError('Akun pengguna tidak terdaftar dalam direktori sekolah yang sah.', undefined, 401);
+    }
+
+    // Check account status if profile object defines status
+    if ('status' in matchedUser && (matchedUser as unknown as { status?: string }).status !== 'active') {
+      return apiError('Akun dinonaktifkan atau belum disetujui.', undefined, 401);
+    }
+
+    const wsId = workspaceIdForClass(matchedUser.assignedClass);
+
+    // Sync custom claims to Firebase Auth for downstream rules verification (Fail Closed)
+    try {
+      await adminAuth.setCustomUserClaims(matchedUser.uid, {
+        role: matchedUser.role,
+        workspaceId: wsId,
+        assignedClass: matchedUser.assignedClass
+      });
+    } catch (claimErr) {
+      return apiError('Gagal menyinkronkan hak akses akun.', claimErr, 503);
+    }
+
+    // Sign session token (8 hours = 28800s, session version 1)
+    const signedToken = await createSignedSessionToken(matchedUser, wsId, 28800, 1);
+    const safeUser = toSafeUserDTO(matchedUser);
+
+    const requestId = getOrGenerateCorrelationId(req);
+    await logAuditEvent({
+      requestId,
+      actorUid: matchedUser.uid,
+      actorName: matchedUser.name || 'Unknown',
+      actorRole: matchedUser.role,
+      action: 'AUTH_LOGIN',
+      workspaceId: wsId,
+      status: 'success',
+      details: { email: matchedUser.email, role: matchedUser.role }
+    });
+
+    const response = NextResponse.json({
+      success: true,
+      data: safeUser
+    });
+
+    // Set HttpOnly, Secure, SameSite=Lax cookie from server only (8 hours expiry)
+    response.cookies.set('simni_session', signedToken, {
+      path: '/',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 28800
+    });
+
+    return response;
+  } catch (err: unknown) {
+    return apiError('Gagal memproses sesi autentikasi server.', err instanceof Error ? err.message : undefined, 500);
+  }
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const sessionCookie = req.cookies.get('simni_session');
+    if (!sessionCookie?.value) {
+      return apiError('Sesi tidak ditemukan.', undefined, 401);
+    }
+
+    const verified = await verifySignedSessionToken(sessionCookie.value.trim());
+    if (!verified) {
+      return apiError('Sesi tidak sah atau telah kedaluwarsa.', undefined, 401);
+    }
+
+    return apiSuccess(toSafeUserDTO(verified));
+  } catch (err: unknown) {
+    return apiError('Gagal memverifikasi sesi.', err instanceof Error ? err.message : undefined, 500);
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const sessionCookie = req.cookies.get('simni_session');
+  let actorUid = 'unknown';
+  let actorName = 'Unknown';
+  let actorRole: UserSession['role'] = 'guru_kelas';
+  let wsId = 'admin-kelas-3a';
+
+  if (sessionCookie?.value) {
+    const verified = await verifySignedSessionToken(sessionCookie.value.trim());
+    if (verified) {
+      actorUid = verified.uid;
+      actorName = verified.name || 'Unknown';
+      actorRole = verified.role;
+      wsId = workspaceIdForClass(verified.assignedClass);
+    }
+  }
+
+  const requestId = getOrGenerateCorrelationId(req);
+  await logAuditEvent({
+    requestId,
+    actorUid,
+    actorName,
+    actorRole,
+    action: 'AUTH_LOGOUT',
+    workspaceId: wsId,
+    status: 'success'
+  });
+
+  const response = NextResponse.json({
+    success: true,
+    message: 'Sesi server berhasil ditutup.'
+  });
+
+  response.cookies.set('simni_session', '', {
+    path: '/',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    expires: new Date(0)
+  });
+
+  return response;
+}

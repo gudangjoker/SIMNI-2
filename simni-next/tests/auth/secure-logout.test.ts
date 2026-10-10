@@ -1,0 +1,138 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { secureLogout } from '@/lib/auth/secure-logout';
+import { mutationQueue } from '@/lib/sync/mutation-queue';
+import { openSIMNIDatabase, STORES } from '@/lib/cache/idb';
+
+vi.mock('@/lib/sync/mutation-queue', () => ({
+  mutationQueue: {
+    getCounts: vi.fn(),
+  },
+}));
+
+vi.mock('@/lib/cache/idb', () => ({
+  STORES: {
+    SNAPSHOTS: 'snapshots',
+    MUTATIONS: 'mutations',
+    DIRTY_KEYS: 'dirtyKeys',
+  },
+  openSIMNIDatabase: vi.fn(),
+}));
+
+describe('Auth Layer: Secure Logout (secure-logout.ts)', () => {
+  let mockClear: ReturnType<typeof vi.fn>;
+  let mockTx: { objectStore: ReturnType<typeof vi.fn> };
+  let mockDb: { transaction: ReturnType<typeof vi.fn> };
+  let mockCacheDelete: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mockClear = vi.fn();
+    mockTx = {
+      objectStore: vi.fn().mockReturnValue({ clear: mockClear }),
+    };
+    mockDb = {
+      transaction: vi.fn().mockReturnValue(mockTx),
+    };
+    vi.mocked(openSIMNIDatabase).mockResolvedValue(mockDb as unknown as IDBDatabase);
+
+    mockCacheDelete = vi.fn().mockResolvedValue(true);
+    const mockCaches = {
+      keys: vi.fn().mockResolvedValue(['cache-v1', 'cache-v2']),
+      delete: mockCacheDelete,
+    };
+
+    const mockLocalStorage: Record<string, string> = {
+      simni_current_user: 'user_val',
+      simni_academic_year: '2026-2027',
+      other_item: 'keep',
+    };
+
+    const mockSessionStorage: Record<string, string> = {
+      sess_item: 'abc',
+    };
+
+    // Setup window environment
+    global.window = {
+      confirm: vi.fn().mockReturnValue(true),
+      location: { href: '' },
+      caches: mockCaches,
+      localStorage: {
+        removeItem: vi.fn((key: string) => { delete mockLocalStorage[key]; }),
+        getItem: vi.fn((key: string) => mockLocalStorage[key]),
+      },
+      sessionStorage: {
+        clear: vi.fn(() => {
+          Object.keys(mockSessionStorage).forEach((k) => delete mockSessionStorage[k]);
+        }),
+      },
+      document: {
+        cookie: '',
+      },
+    } as unknown as Window & typeof globalThis;
+
+    global.document = window.document;
+    global.localStorage = window.localStorage;
+    global.sessionStorage = window.sessionStorage;
+    (global as unknown as { caches: typeof mockCaches }).caches = mockCaches;
+    global.fetch = vi.fn().mockResolvedValue({ ok: true } as unknown as Response);
+  });
+
+  it('1. Membatalkan proses logout jika user membatalkan konfirmasi mutasi yang tertunda', async () => {
+    vi.mocked(mutationQueue.getCounts).mockResolvedValue({
+      total: 3,
+      pending: 3,
+      authRequired: 0,
+      failed: 0,
+      conflict: 0,
+    });
+    vi.mocked(window.confirm).mockReturnValue(false);
+
+    await secureLogout();
+
+    expect(window.confirm).toHaveBeenCalled();
+    expect(mockClear).not.toHaveBeenCalled();
+    expect(window.location.href).toBe('');
+  });
+
+  it('2. Membersihkan snapshot IndexedDB, cacheStorage, storage lokal, dan redirect saat berhasil logout', async () => {
+    vi.mocked(mutationQueue.getCounts).mockResolvedValue({
+      total: 0,
+      pending: 0,
+      authRequired: 0,
+      failed: 0,
+      conflict: 0,
+    });
+
+    await secureLogout();
+
+    // 1. Snapshot IndexedDB dibersihkan (tapi MUTATIONS tidak disentuh)
+    expect(mockDb.transaction).toHaveBeenCalledWith([STORES.SNAPSHOTS], 'readwrite');
+    expect(mockClear).toHaveBeenCalled();
+
+    // 2. CacheStorage dibersihkan
+    expect(mockCacheDelete).toHaveBeenCalledTimes(2);
+
+    // 3. LocalStorage & SessionStorage dibersihkan
+    expect(window.localStorage.removeItem).toHaveBeenCalledWith('simni_current_user');
+    expect(window.localStorage.removeItem).toHaveBeenCalledWith('simni_academic_year');
+    expect(window.sessionStorage.clear).toHaveBeenCalled();
+
+    // 4. Server session cookie dihapus via API & client cookie fallback direset
+    expect(global.fetch).toHaveBeenCalledWith('/api/auth/session', { method: 'DELETE' });
+    expect(document.cookie).toMatch(/Expires=Thu, 01 Jan 1970/);
+
+    // 5. Redirection ke /login
+    expect(window.location.href).toBe('/login');
+  });
+
+  it('3. Tetap menyelesaikan logout dan redirect jika ada operasi pembersihan yang gagal (Graceful Fail-Safe)', async () => {
+    vi.mocked(mutationQueue.getCounts).mockRejectedValue(new Error('Queue unavailable'));
+    vi.mocked(openSIMNIDatabase).mockRejectedValue(new Error('IDB blocked'));
+    vi.mocked(global.fetch).mockRejectedValue(new Error('Network error on session delete'));
+
+    await secureLogout();
+
+    expect(window.location.href).toBe('/login');
+  });
+});

@@ -1,6 +1,13 @@
-﻿import { create } from 'zustand';
-import { ClassId } from '@/types/auth';
-import { Student } from '@/types/student';
+import { create } from 'zustand';
+import { ClassId, UserSession, SpecialistSubject } from '@/types/auth';
+import { 
+  DEFAULT_USER_SESSION, canChangeClass, PRESET_ACCOUNTS, 
+  getStoredAccounts, saveStoredAccounts,
+  INITIAL_PROPOSALS, getStoredProposals, saveStoredProposals,
+  INITIAL_ALUMNI, getStoredAlumni, saveStoredAlumni,
+  INITIAL_MUTATIONS, getStoredMutations, saveStoredMutations
+} from '@/lib/auth/access-policy';
+import { Student, StudentPromotionProposal, AlumniRecord, StudentMutationRecord } from '@/types/student';
 import { AttendanceRecord } from '@/types/attendance';
 import { LearningObjective, Grade } from '@/types/grade';
 import { JournalEntry, ScheduleSlot } from '@/types/journal';
@@ -8,6 +15,7 @@ import { Note } from '@/types/note';
 import { DocumentAsset } from '@/types/document';
 import { LPSTemplate, LPSReport } from '@/types/lps';
 import { SchoolSettings } from '@/types/settings';
+import { mutationQueue } from '@/lib/sync/mutation-queue';
 
 export interface AppState {
   // Academic & Operational Collections
@@ -27,10 +35,43 @@ export interface AppState {
   activeKelas: ClassId;
   academicYear: string;
 
+  currentUser: UserSession;
+  accounts: UserSession[];
+  proposals: StudentPromotionProposal[];
+  alumni: AlumniRecord[];
+  mutations: StudentMutationRecord[];
+
   // Actions
+  setCurrentUser: (user: UserSession) => void;
+  initSessionFromStorage: () => void;
   setActiveKelas: (kelas: ClassId) => void;
   setAcademicYear: (year: string) => void;
-  setCollection: <K extends keyof Omit<AppState, 'activeKelas' | 'academicYear' | 'setActiveKelas' | 'setAcademicYear' | 'setCollection' | 'resetStore'>>(
+  setAccounts: (accounts: UserSession[]) => void;
+  updateUserAssignment: (uid: string, assignedClass: ClassId, subject?: SpecialistSubject) => void;
+  resetAccountsToDefault: () => void;
+
+  // Student Promotion, Transfer, Mutation & Graduation Actions
+  submitPromotionProposal: (proposal: StudentPromotionProposal) => void;
+  approvePromotionProposal: (proposalId: string, reviewerName: string) => void;
+  rejectPromotionProposal: (proposalId: string, reviewerName: string, reason?: string) => void;
+  directTransferStudent: (nisn: string, targetClass: ClassId, targetAcademicYear: string) => void;
+  mutateOutStudent: (
+    nisn: string,
+    reason: string,
+    sekolahTujuan: string,
+    recorderName: string,
+    isPermanent: boolean
+  ) => void;
+  graduateBatchStudents: (
+    classId: ClassId,
+    academicYear: string,
+    processorName: string,
+    notes?: string
+  ) => void;
+  restoreAlumniStudent: (alumniId: string) => void;
+  restoreMutatedStudent: (mutationId: string) => void;
+
+  setCollection: <K extends keyof Omit<AppState, 'proposals' | 'accounts' | 'alumni' | 'mutations' | 'currentUser' | 'activeKelas' | 'academicYear' | 'setCurrentUser' | 'initSessionFromStorage' | 'setActiveKelas' | 'setAcademicYear' | 'setAccounts' | 'updateUserAssignment' | 'resetAccountsToDefault' | 'submitPromotionProposal' | 'approvePromotionProposal' | 'rejectPromotionProposal' | 'directTransferStudent' | 'mutateOutStudent' | 'graduateBatchStudents' | 'restoreAlumniStudent' | 'restoreMutatedStudent' | 'setCollection' | 'resetStore'>>(
     key: K,
     data: AppState[K]
   ) => void;
@@ -48,6 +89,11 @@ const initialSettings: SchoolSettings = {
 };
 
 const initialState = {
+  currentUser: DEFAULT_USER_SESSION,
+  accounts: PRESET_ACCOUNTS,
+  proposals: INITIAL_PROPOSALS,
+  alumni: INITIAL_ALUMNI,
+  mutations: INITIAL_MUTATIONS,
   pengaturan: initialSettings,
   students: {},
   presensi: {},
@@ -59,15 +105,360 @@ const initialState = {
   dokumen: {},
   lpsTemplates: {},
   lpsReports: {},
-  activeKelas: '1A' as ClassId,
+  activeKelas: '3A' as ClassId,
   academicYear: '2026-2027'
 };
 
 export const useAppStore = create<AppState>((set) => ({
   ...initialState,
 
-  setActiveKelas: (kelas) => set({ activeKelas: kelas }),
-  setAcademicYear: (year) => set({ academicYear: year }),
+  initSessionFromStorage: () => {
+    if (typeof window === 'undefined') return;
+    try {
+      const storedAccounts = getStoredAccounts();
+      const storedProposals = getStoredProposals();
+      const storedAlumni = getStoredAlumni();
+      const storedMutations = getStoredMutations();
+      const rawUser = localStorage.getItem('simni_current_user');
+      const rawYear = localStorage.getItem('simni_academic_year');
+
+      let user = DEFAULT_USER_SESSION;
+      if (rawUser) {
+        user = JSON.parse(rawUser) as UserSession;
+      }
+      // Re-sync user with latest stored accounts in case assignedClass was updated
+      const matched = storedAccounts.find((a) => a.uid === user.uid);
+      if (matched) {
+        user = { ...user, assignedClass: matched.assignedClass, subject: matched.subject, assignedGradeLevel: matched.assignedGradeLevel };
+      }
+
+      set((state) => ({
+        accounts: storedAccounts,
+        proposals: storedProposals,
+        alumni: storedAlumni,
+        mutations: storedMutations,
+        currentUser: user,
+        activeKelas: canChangeClass(user.role) ? state.activeKelas : user.assignedClass,
+        academicYear: rawYear || state.academicYear
+      }));
+    } catch (err) {
+      console.error('Failed to parse session from localStorage', err);
+    }
+  },
+
+  setCurrentUser: (user) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('simni_current_user', JSON.stringify(user));
+      } catch (err) {
+        console.warn('Failed to sync session storage:', err);
+      }
+    }
+    set((state) => ({
+      currentUser: user,
+      activeKelas: canChangeClass(user.role) ? state.activeKelas : user.assignedClass
+    }));
+    void mutationQueue.onUserLogin(user.uid);
+  },
+
+  setAccounts: (accounts) => {
+    saveStoredAccounts(accounts);
+    set({ accounts });
+  },
+
+  submitPromotionProposal: (proposal) => {
+    mutationQueue.enqueue('/api/students/promotions', 'POST', { action: 'submit_proposal', proposal });
+    set((state) => {
+      const nextProposals = [proposal, ...state.proposals.filter((p) => p.id !== proposal.id)];
+      saveStoredProposals(nextProposals);
+      return { proposals: nextProposals };
+    });
+  },
+
+  approvePromotionProposal: (proposalId, reviewerName) => {
+    mutationQueue.enqueue('/api/students/promotions', 'POST', { action: 'approve_proposal', proposalId });
+    set((state) => {
+      const targetProposal = state.proposals.find((p) => p.id === proposalId);
+
+      const nextProposals = state.proposals.map((p) => {
+        if (p.id === proposalId) {
+          return {
+            ...p,
+            status: 'approved' as const,
+            reviewedAt: new Date().toISOString(),
+            reviewedBy: reviewerName
+          };
+        }
+        return p;
+      });
+      saveStoredProposals(nextProposals);
+
+      const updatedStudents = { ...state.students };
+      let nextAlumni = state.alumni;
+
+      if (targetProposal) {
+        if (targetProposal.proposalType === 'graduation') {
+          // Kelulusan rombel: arsipkan ke Alumni dan keluarkan dari rombel aktif
+          const newAlumni: AlumniRecord[] = targetProposal.students.map((st) => ({
+            id: `ALUMNI_${targetProposal.sourceAcademicYear.replace(/[^0-9]/g, '')}_${st.nisn}`,
+            nisn: st.nisn,
+            namaLengkap: st.namaLengkap,
+            kelasTerakhir: targetProposal.fromClass,
+            tahunLulus: targetProposal.sourceAcademicYear,
+            tanggalLulus: new Date().toISOString().split('T')[0],
+            diprosesOleh: reviewerName,
+            keterangan: targetProposal.notes || `Kelulusan Siswa Rombel ${targetProposal.fromClass}`
+          }));
+
+          nextAlumni = [...newAlumni, ...state.alumni.filter((a) => !newAlumni.some((na) => na.nisn === a.nisn))];
+          saveStoredAlumni(nextAlumni);
+
+          // Hapus siswa dari rombel aktif
+          for (const st of targetProposal.students) {
+            delete updatedStudents[st.nisn];
+          }
+        } else {
+          // Kenaikan rombel normal
+          for (const st of targetProposal.students) {
+            if (updatedStudents[st.nisn]) {
+              updatedStudents[st.nisn] = {
+                ...updatedStudents[st.nisn],
+                Kelas: st.targetClass
+              };
+            }
+          }
+        }
+      }
+
+      return {
+        proposals: nextProposals,
+        students: updatedStudents,
+        alumni: nextAlumni
+      };
+    });
+  },
+
+  rejectPromotionProposal: (proposalId, reviewerName, reason) => {
+    mutationQueue.enqueue('/api/students/promotions', 'POST', { action: 'reject_proposal', proposalId, notes: reason });
+    set((state) => {
+      const nextProposals = state.proposals.map((p) => {
+        if (p.id === proposalId) {
+          return {
+            ...p,
+            status: 'rejected' as const,
+            reviewedAt: new Date().toISOString(),
+            reviewedBy: reviewerName,
+            notes: reason || p.notes
+          };
+        }
+        return p;
+      });
+      saveStoredProposals(nextProposals);
+      return { proposals: nextProposals };
+    });
+  },
+
+  directTransferStudent: (nisn, targetClass, targetAcademicYear) => {
+    set((state) => {
+      if (!state.students[nisn]) return state;
+      const updatedStudents = {
+        ...state.students,
+        [nisn]: {
+          ...state.students[nisn],
+          Kelas: targetClass
+        }
+      };
+      return { students: updatedStudents };
+    });
+  },
+
+  mutateOutStudent: (nisn, reason, sekolahTujuan, recorderName, isPermanent) => {
+    set((state) => {
+      const st = state.students[nisn];
+      if (!st) return state;
+
+      const record: StudentMutationRecord = {
+        id: `MUT_${Date.now()}_${nisn}`,
+        nisn,
+        namaLengkap: st['Nama Lengkap'],
+        kelasAsal: st.Kelas,
+        tahunAjaran: state.academicYear,
+        alasan: reason,
+        sekolahTujuan: sekolahTujuan || undefined,
+        tanggalMutasi: new Date().toISOString().split('T')[0],
+        dicatatOleh: recorderName,
+        tipe: isPermanent ? 'hapus_permanen' : 'mutasi_keluar'
+      };
+
+      const nextMutations = [record, ...state.mutations.filter((m) => m.nisn !== nisn)];
+      saveStoredMutations(nextMutations);
+      mutationQueue.enqueue('/api/students/promotions', 'POST', { action: 'mutate_student', record });
+
+      const nextStudents = { ...state.students };
+      delete nextStudents[nisn];
+
+      return {
+        students: nextStudents,
+        mutations: nextMutations
+      };
+    });
+  },
+
+  graduateBatchStudents: (classId, academicYear, processorName, notes) => {
+    set((state) => {
+      const classStudents = Object.values(state.students).filter((s) => s.Kelas === classId);
+      if (classStudents.length === 0) return state;
+
+      const today = new Date().toISOString().split('T')[0];
+      const newAlumni: AlumniRecord[] = classStudents.map((st) => ({
+        id: `ALUMNI_${academicYear.replace(/[^0-9]/g, '')}_${st.NISN}`,
+        nisn: st.NISN,
+        namaLengkap: st['Nama Lengkap'],
+        kelasTerakhir: classId,
+        tahunLulus: academicYear,
+        tanggalLulus: today,
+        diprosesOleh: processorName,
+        keterangan: notes || `Kelulusan Batch Siswa Kelas ${classId} Tahun Ajaran ${academicYear}`
+      }));
+
+      const nextAlumni = [...newAlumni, ...state.alumni.filter((a) => !newAlumni.some((na) => na.nisn === a.nisn))];
+      saveStoredAlumni(nextAlumni);
+      mutationQueue.enqueue('/api/students/promotions', 'POST', { action: 'graduate_batch', classId, academicYear, notes });
+
+      const nextStudents = { ...state.students };
+      for (const st of classStudents) {
+        delete nextStudents[st.NISN];
+      }
+
+      return {
+        students: nextStudents,
+        alumni: nextAlumni
+      };
+    });
+  },
+
+  restoreAlumniStudent: (alumniId) => {
+    set((state) => {
+      const record = state.alumni.find((a) => a.id === alumniId);
+      if (!record) return state;
+
+      const restoredStudent: Student = {
+        ID_Siswa: `SISWA_${record.nisn}`,
+        NISN: record.nisn,
+        'Nama Lengkap': record.namaLengkap,
+        Kelas: record.kelasTerakhir,
+        status: 'aktif'
+      };
+
+      const nextAlumni = state.alumni.filter((a) => a.id !== alumniId);
+      saveStoredAlumni(nextAlumni);
+
+      return {
+        students: {
+          ...state.students,
+          [record.nisn]: restoredStudent
+        },
+        alumni: nextAlumni
+      };
+    });
+  },
+
+  restoreMutatedStudent: (mutationId) => {
+    set((state) => {
+      const record = state.mutations.find((m) => m.id === mutationId);
+      if (!record) return state;
+
+      const restoredStudent: Student = {
+        ID_Siswa: `SISWA_${record.nisn}`,
+        NISN: record.nisn,
+        'Nama Lengkap': record.namaLengkap,
+        Kelas: record.kelasAsal,
+        status: 'aktif'
+      };
+
+      const nextMutations = state.mutations.filter((m) => m.id !== mutationId);
+      saveStoredMutations(nextMutations);
+
+      return {
+        students: {
+          ...state.students,
+          [record.nisn]: restoredStudent
+        },
+        mutations: nextMutations
+      };
+    });
+  },
+
+  updateUserAssignment: (uid, assignedClass, subject) => {
+    mutationQueue.enqueue('/api/accounts', 'POST', { action: 'update_assignment', payload: { uid, assignedClass, subject } });
+    set((state) => {
+      const nextAccounts = state.accounts.map((acc) => {
+        if (acc.uid === uid) {
+          return {
+            ...acc,
+            assignedClass,
+            ...(subject !== undefined ? { subject } : {})
+          };
+        }
+        return acc;
+      });
+
+      saveStoredAccounts(nextAccounts);
+
+      // If the updated account is the active currentUser, sync currentUser and activeKelas immediately!
+      let nextCurrentUser = state.currentUser;
+      let nextActiveKelas = state.activeKelas;
+      if (state.currentUser.uid === uid) {
+        nextCurrentUser = {
+          ...state.currentUser,
+          assignedClass,
+          ...(subject !== undefined ? { subject } : {})
+        };
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('simni_current_user', JSON.stringify(nextCurrentUser));
+        }
+        if (!canChangeClass(nextCurrentUser.role)) {
+          nextActiveKelas = assignedClass;
+        }
+      }
+
+      return {
+        accounts: nextAccounts,
+        currentUser: nextCurrentUser,
+        activeKelas: nextActiveKelas
+      };
+    });
+  },
+
+  resetAccountsToDefault: () => {
+    mutationQueue.enqueue('/api/accounts', 'POST', { action: 'reset_accounts' });
+    saveStoredAccounts(PRESET_ACCOUNTS);
+    set((state) => {
+      const user = PRESET_ACCOUNTS.find((a) => a.uid === state.currentUser.uid) || DEFAULT_USER_SESSION;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('simni_current_user', JSON.stringify(user));
+      }
+      return {
+        accounts: PRESET_ACCOUNTS,
+        currentUser: user,
+        activeKelas: canChangeClass(user.role) ? state.activeKelas : user.assignedClass
+      };
+    });
+  },
+
+  setActiveKelas: (kelas) => set((state) => {
+    if (!canChangeClass(state.currentUser.role)) {
+      return { activeKelas: state.currentUser.assignedClass };
+    }
+    return { activeKelas: kelas };
+  }),
+
+  setAcademicYear: (year) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('simni_academic_year', year);
+    }
+    set({ academicYear: year });
+  },
 
   setCollection: (key, data) => set({ [key]: data } as Partial<AppState>),
 

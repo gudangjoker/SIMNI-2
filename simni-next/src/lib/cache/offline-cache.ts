@@ -1,27 +1,12 @@
-﻿const DB_NAME = 'AdminKelasDB';
-const STORE_NAME = 'snapshots';
-const DB_VERSION = 1;
+import { openSIMNIDatabase, STORES } from './idb';
+
+const STORE_NAME = STORES.SNAPSHOTS;
 
 export interface CacheEnvelope<T> {
   key: string;
   data: T;
   hash: string;
   timestamp: string;
-}
-
-async function openCacheDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined') return reject(new Error('Window not available'));
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'key' });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
 }
 
 export async function computeSHA256(text: string): Promise<string> {
@@ -43,7 +28,7 @@ export async function saveOfflineSnapshot<T>(key: string, data: T): Promise<bool
       timestamp: new Date().toISOString()
     };
 
-    const db = await openCacheDB();
+    const db = await openSIMNIDatabase();
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
     store.put(envelope);
@@ -56,7 +41,7 @@ export async function saveOfflineSnapshot<T>(key: string, data: T): Promise<bool
 
 export async function loadOfflineSnapshot<T>(key: string): Promise<T | null> {
   try {
-    const db = await openCacheDB();
+    const db = await openSIMNIDatabase();
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);

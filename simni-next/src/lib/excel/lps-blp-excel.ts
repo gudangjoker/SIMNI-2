@@ -32,8 +32,8 @@ async function getTemplateBuffer(type: 'LPS' | 'BLP'): Promise<ArrayBuffer> {
     if (!res.ok) throw new Error(`Gagal memuat template resmi: ${filename}`);
     return await res.arrayBuffer();
   } else {
-    const fs = require('fs');
-    const path = require('path');
+    const fs = await import('fs');
+    const path = await import('path');
     const p = path.join(process.cwd(), 'public', 'templates', filename);
     const buf = fs.readFileSync(p);
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -269,39 +269,32 @@ function populateBLPSheet(
   if (params.masehiDate) ws.getCell('X72').value = params.masehiDate;
   if (params.hijriDate) ws.getCell('X73').value = params.hijriDate;
 
-  // 3. Tanda Tangan BLP (Kepala Sekolah di atas dengan teks "Mengetahui,", Wali Kelas di bawah, Catatan Orang Tua)
-  // Posisi Atas: Mengetahui, Kepala Sekolah
-  ws.getCell('R75').value = 'Mengetahui,';
-  ws.getCell('R75').font = { name: 'Calibri', size: 11 };
-  ws.getCell('R75').alignment = { horizontal: 'center', vertical: 'middle' };
+  // 3. Tanda Tangan BLP (Hanya Wali Kelas dan Orang Tua, tanpa Kepala Sekolah)
+  ws.getCell('R75').value = null;
 
-  ws.getCell('R76').value = 'Kepala Sekolah';
+  // Wali Kelas di bawah Titimangsa
+  ws.getCell('R76').value = 'Wali Kelas';
   ws.getCell('R76').font = { name: 'Calibri', size: 11 };
   ws.getCell('R76').alignment = { horizontal: 'center', vertical: 'middle' };
 
-  const ksName = params.kepalaSekolah || 'Kepala Sekolah, S.Pd., Gr.';
-  ws.getCell('R81').value = ksName;
-  const nuksVal = params.nuks || '332353523532535';
-  ws.getCell('R82').value = nuksVal.startsWith('NUKS') ? nuksVal : (nuksVal.startsWith('NUPTK') ? nuksVal : `NUKS. ${nuksVal}`);
+  if (params.waliKelas) ws.getCell('R81').value = params.waliKelas;
+  if (params.nuptkWali) {
+    const nw = params.nuptkWali.trim();
+    ws.getCell('R82').value = nw.startsWith('NUPTK') ? nw : `NUPTK. ${nw}`;
+  }
 
   // Catatan 1
   if (params.catatan1) ws.getCell('A76').value = params.catatan1;
 
-  // Posisi Bawah: Wali Kelas
-  ws.getCell('R84').value = 'Wali Kelas';
-  ws.getCell('R84').font = { name: 'Calibri', size: 11 };
-  ws.getCell('R84').alignment = { horizontal: 'center', vertical: 'middle' };
-
-  if (params.waliKelas) ws.getCell('R89').value = params.waliKelas;
-  if (params.nuptkWali) {
-    const nw = params.nuptkWali.trim();
-    ws.getCell('R90').value = nw.startsWith('NUPTK') ? nw : `NUPTK. ${nw}`;
-  }
+  // Kosongkan baris Class Master 2 / Kepala Sekolah sebelumnya
+  ws.getCell('R84').value = null;
+  ws.getCell('R89').value = null;
+  ws.getCell('R90').value = null;
 
   // Catatan 2
   if (params.catatan2) ws.getCell('A84').value = params.catatan2;
 
-  // Catatan Orang Tua
+  // Catatan & Tanda Tangan Orang Tua
   ws.getCell('R97').value = '( _______________________ )';
 
   // 4. Aspek & Indikator Section A
@@ -456,7 +449,7 @@ export async function exportReportToExcel(params: ReportExportParams): Promise<v
 
     if (!cleanName) cleanName = `Siswa_${index + 1}`;
 
-    let safeSheetName = cleanName.substring(0, 31).trim();
+    const safeSheetName = cleanName.substring(0, 31).trim();
 
     // Pastikan nama sheet unik di dalam workbook
     let uniqueName = safeSheetName;
@@ -481,7 +474,7 @@ export async function exportReportToExcel(params: ReportExportParams): Promise<v
       ws.model = clonedModel;
 
       if (masterSheet.getImages) {
-        masterSheet.getImages().forEach((img: any) => {
+        masterSheet.getImages().forEach((img: { imageId?: string | number; range?: ExcelJS.ImageRange }) => {
           if (img.imageId !== undefined && img.range) {
             ws.addImage(Number(img.imageId), img.range);
           }

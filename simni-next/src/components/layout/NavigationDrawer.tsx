@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React from 'react';
 import Link from 'next/link';
@@ -6,9 +6,11 @@ import { usePathname } from 'next/navigation';
 import { 
   LayoutDashboard, Users, CalendarCheck, Award, BookOpen, 
   FileText, GraduationCap, FolderGit2, Settings, ShieldCheck, 
-  X, Sparkles 
+  X, Sparkles, User, UserCog 
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
+import { useAppStore } from '@/stores/app-store';
+import { isRouteAllowed } from '@/lib/auth/access-policy';
 
 interface NavigationDrawerProps {
   isOpen: boolean;
@@ -17,10 +19,12 @@ interface NavigationDrawerProps {
 
 export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onClose }) => {
   const pathname = usePathname();
+  const currentUser = useAppStore((state) => state.currentUser);
 
   const navItems = [
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { label: 'Data Siswa', href: '/students', icon: Users },
+    { label: 'Manajemen Siswa', href: '/student-management', icon: UserCog },
     { label: 'Presensi', href: '/attendance', icon: CalendarCheck },
     { label: 'Input Nilai TP', href: '/grades', icon: Award },
     { label: 'Rapor LPS / BLP', href: '/lps', icon: GraduationCap },
@@ -32,6 +36,10 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
     { label: 'Kelola Akun', href: '/accounts', icon: ShieldCheck },
     { label: 'Pengaturan', href: '/settings', icon: Settings },
   ];
+
+  const allowedNavItems = navItems.filter((item) => 
+    isRouteAllowed(currentUser?.role || 'superuser', item.href)
+  );
 
   if (!isOpen) return null;
 
@@ -49,11 +57,16 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
         {/* Drawer Header */}
         <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-zinc-800">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-black text-lg shadow-md shadow-indigo-600/30">
-              S
-            </div>
+            <img
+              src="/simni-logo.png"
+              alt="SIMNI PRO"
+              className="w-9 h-9 rounded-xl object-contain shadow-md bg-white dark:bg-zinc-900 p-1 border border-slate-100 dark:border-zinc-800"
+            />
             <div>
-              <h2 className="text-sm font-black text-slate-900 dark:text-zinc-100 tracking-tight">SIMNI</h2>
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-black text-slate-900 dark:text-zinc-100 tracking-tight">SIMNI</h2>
+                <span className="text-[10px] bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-400 font-extrabold px-1.5 py-0.5 rounded">PRO</span>
+              </div>
               <p className="text-[10px] font-semibold text-slate-400">Digital Classroom Hub</p>
             </div>
           </div>
@@ -62,9 +75,30 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
           </button>
         </div>
 
+        {/* User Info Badge */}
+        <div className="px-5 py-3 bg-slate-50 dark:bg-zinc-900 border-b border-slate-100 dark:border-zinc-800 flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xs shrink-0">
+            {currentUser?.name ? currentUser.name.charAt(0) : 'U'}
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate">{currentUser?.name || 'User'}</p>
+            <p className="text-[10px] font-semibold text-slate-500 capitalize">
+              {currentUser?.role === 'superuser' 
+                ? 'Superuser (IT)' 
+                : currentUser?.role === 'kepala_sekolah'
+                ? 'Kepala Sekolah'
+                : currentUser?.role === 'operator'
+                ? 'Operator Tata Usaha'
+                : currentUser?.role === 'guru_kelas' 
+                ? `Wali Kelas ${currentUser.assignedClass}` 
+                : `Guru Mapel ${currentUser?.subject || ''}${currentUser?.assignedGradeLevel ? ` (${currentUser.assignedGradeLevel})` : ''}`}
+            </p>
+          </div>
+        </div>
+
         {/* Links Navigation */}
         <div className="flex-1 overflow-y-auto p-3 space-y-1">
-          {navItems.map((item) => {
+          {allowedNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href;
             return (
@@ -84,6 +118,12 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
               </Link>
             );
           })}
+        </div>
+
+        {/* Drawer Footer: Build Identity */}
+        <div className="p-4 border-t border-slate-100 dark:border-zinc-800 text-center bg-slate-50/50 dark:bg-zinc-900/50">
+          <p className="text-[11px] font-bold text-slate-800 dark:text-zinc-200">SIMNI PRO build v2.4.0</p>
+          <p className="text-[10px] text-slate-400 dark:text-zinc-500 font-medium">Dibuat oleh Kalumant</p>
         </div>
       </div>
     </div>

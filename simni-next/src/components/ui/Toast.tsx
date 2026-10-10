@@ -1,6 +1,6 @@
-﻿'use client';
+'use client';
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { CheckCircle2, AlertCircle, Info, AlertTriangle, X } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 
@@ -33,6 +33,29 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const removeToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleSyncNotification = (e: Event) => {
+      const customEvent = e as CustomEvent<{ message: string; type?: ToastType }>;
+      if (customEvent.detail?.message) {
+        toast(customEvent.detail.message, customEvent.detail.type || 'info');
+      }
+    };
+
+    const handleAuthRequired = () => {
+      toast('Sesi berakhir, login ulang untuk melanjutkan sinkronisasi', 'warning');
+    };
+
+    window.addEventListener('simni-sync-notification', handleSyncNotification);
+    window.addEventListener('simni-auth-required', handleAuthRequired);
+
+    return () => {
+      window.removeEventListener('simni-sync-notification', handleSyncNotification);
+      window.removeEventListener('simni-auth-required', handleAuthRequired);
+    };
+  }, [toast]);
 
   const icons = {
     success: <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />,

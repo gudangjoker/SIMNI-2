@@ -1,38 +1,93 @@
 'use client';
 
-import { useEffect } from 'react';
-import { ref, onValue, Unsubscribe } from 'firebase/database';
+import { useEffect, useRef } from 'react';
+import { ref, onValue, Unsubscribe, get } from 'firebase/database';
 import { getFirebaseClient } from '@/lib/firebase/client';
 import { resolveDatabasePath } from '@/lib/firebase/paths';
-import { useAppStore } from '@/stores/app-store';
+import { useAppStore, AppState } from '@/stores/app-store';
 import { useSyncStore } from '@/stores/sync-store';
 import { Student } from '@/types/student';
 import { LearningObjective } from '@/types/grade';
+import { loadOfflineSnapshot, saveOfflineSnapshot } from '@/lib/cache/offline-cache';
 
-const IS_MOCK = process.env.NEXT_PUBLIC_MOCK_DATABASE === 'true';
 
-// Sample mock data untuk pengujian lokal terisolasi
-const MOCK_STUDENTS: Record<string, Student> = {
-  '0123456781': { ID_Siswa: 'SISWA_01', NISN: '0123456781', 'Nama Lengkap': 'Ahmad Fauzan Pratama', Panggilan: 'Fauzan', Kelas: '1A', Kelompok: 'Kelompok Abu Bakar' },
-  '0123456782': { ID_Siswa: 'SISWA_02', NISN: '0123456782', 'Nama Lengkap': 'Aisyah Putri Azzahra', Panggilan: 'Aisyah', Kelas: '1A', Kelompok: 'Kelompok Khadijah' },
-  '0123456783': { ID_Siswa: 'SISWA_03', NISN: '0123456783', 'Nama Lengkap': 'Bilal Al-Ghifari', Panggilan: 'Bilal', Kelas: '1A', Kelompok: 'Kelompok Abu Bakar' },
-  '0123456784': { ID_Siswa: 'SISWA_04', NISN: '0123456784', 'Nama Lengkap': 'Fathimah Nurul Izzah', Panggilan: 'Izzah', Kelas: '1A', Kelompok: 'Kelompok Khadijah' },
-  '0123456785': { ID_Siswa: 'SISWA_05', NISN: '0123456785', 'Nama Lengkap': 'Muhammad Rayhan Pratama', Panggilan: 'Rayhan', Kelas: '1A', Kelompok: 'Kelompok Umar' },
-  // Siswa Kelas 3A dari Template Wajib BTQ & LPS
-  '0133456701': { ID_Siswa: 'SISWA_3A_01', NISN: '0133456701', 'Nama Lengkap': 'Athallah Hafiz Ramdani', Panggilan: 'Athallah', Kelas: '3A', Kelompok: 'Kelompok Shiddiq' },
-  '0133456702': { ID_Siswa: 'SISWA_3A_02', NISN: '0133456702', 'Nama Lengkap': 'Ayken Rayhan Razzad', Panggilan: 'Ayken', Kelas: '3A', Kelompok: 'Kelompok Amanah' },
-  '0133456703': { ID_Siswa: 'SISWA_3A_03', NISN: '0133456703', 'Nama Lengkap': 'Danu Sena Adji', Panggilan: 'Danu', Kelas: '3A', Kelompok: 'Kelompok Fathonah' },
-  '0133456704': { ID_Siswa: 'SISWA_3A_04', NISN: '0133456704', 'Nama Lengkap': 'Hakam Irhab Munib', Panggilan: 'Hakam', Kelas: '3A', Kelompok: 'Kelompok Tabligh' },
-  '0133456705': { ID_Siswa: 'SISWA_3A_05', NISN: '0133456705', 'Nama Lengkap': 'Mouri Glazy Atreya', Panggilan: 'Mouri', Kelas: '3A', Kelompok: 'Kelompok Shiddiq' },
-  '0133456706': { ID_Siswa: 'SISWA_3A_06', NISN: '0133456706', 'Nama Lengkap': 'Raden Anaking Muhammad Jaluna Firmansyah', Panggilan: 'Jaluna', Kelas: '3A', Kelompok: 'Kelompok Amanah' },
-  '0133456707': { ID_Siswa: 'SISWA_3A_07', NISN: '0133456707', 'Nama Lengkap': 'Shakila Karaputri Prabowo', Panggilan: 'Shakila', Kelas: '3A', Kelompok: 'Kelompok Khadijah' },
-};
 
-const MOCK_TP: Record<string, LearningObjective> = {
-  'TP_01': { ID_mapel: 'TP_01', kode_tp: 'MAT-1.1', mapel: 'Matematika', bab: 'Bab 1', semester: '1', deskripsi: 'Mengenal bilangan cacah 1 sampai 20 dan nilai tempatnya.' },
-  'TP_02': { ID_mapel: 'TP_02', kode_tp: 'BIN-1.1', mapel: 'Bahasa Indonesia', bab: 'Bab 1', semester: '1', deskripsi: 'Menirukan bunyi huruf dan membaca kata sederhana dengan lancar.' },
-  'TP_03': { ID_mapel: 'TP_03', kode_tp: 'PAI-1.1', mapel: 'Pendidikan Agama Islam', bab: 'Bab 1', semester: '1', deskripsi: 'Mengenal rukun Islam dan menghafal Surah Al-Fatihah dengan benar.' },
-};
+type CollectionKey = keyof Pick<
+  AppState,
+  | 'students'
+  | 'presensi'
+  | 'mapelTP'
+  | 'nilaiTP'
+  | 'catatan'
+  | 'jurnal'
+  | 'jadwal'
+  | 'dokumen'
+  | 'lpsTemplates'
+  | 'lpsReports'
+  | 'pengaturan'
+>;
+
+interface NodeDefinition {
+  key: CollectionKey;
+  logical: string;
+  isHeavyOrInfrequent?: boolean;
+}
+
+const NODES: NodeDefinition[] = [
+  { key: 'students', logical: 'Siswa' },
+  { key: 'presensi', logical: 'Presensi' },
+  { key: 'mapelTP', logical: 'Mapel_TP' },
+  { key: 'nilaiTP', logical: 'Nilai_TP', isHeavyOrInfrequent: true },
+  { key: 'catatan', logical: 'Catatan' },
+  { key: 'jurnal', logical: 'Jurnal' },
+  { key: 'jadwal', logical: 'Jadwal' },
+  { key: 'dokumen', logical: 'Dokumen', isHeavyOrInfrequent: true },
+  { key: 'lpsTemplates', logical: 'LPS/Templates', isHeavyOrInfrequent: true },
+  { key: 'lpsReports', logical: 'LPS/Reports', isHeavyOrInfrequent: true },
+  { key: 'pengaturan', logical: 'Pengaturan/Identitas' }
+];
+
+function applyCollectionData(
+  setCollection: <K extends CollectionKey>(key: K, data: AppState[K]) => void,
+  key: CollectionKey,
+  data: unknown
+) {
+  switch (key) {
+    case 'students':
+      setCollection('students', (data || {}) as AppState['students']);
+      break;
+    case 'presensi':
+      setCollection('presensi', (data || {}) as AppState['presensi']);
+      break;
+    case 'mapelTP':
+      setCollection('mapelTP', (data || {}) as AppState['mapelTP']);
+      break;
+    case 'nilaiTP':
+      setCollection('nilaiTP', (data || {}) as AppState['nilaiTP']);
+      break;
+    case 'catatan':
+      setCollection('catatan', (data || {}) as AppState['catatan']);
+      break;
+    case 'jurnal':
+      setCollection('jurnal', (data || {}) as AppState['jurnal']);
+      break;
+    case 'jadwal':
+      setCollection('jadwal', (data || {}) as AppState['jadwal']);
+      break;
+    case 'dokumen':
+      setCollection('dokumen', (data || {}) as AppState['dokumen']);
+      break;
+    case 'lpsTemplates':
+      setCollection('lpsTemplates', (data || {}) as AppState['lpsTemplates']);
+      break;
+    case 'lpsReports':
+      setCollection('lpsReports', (data || {}) as AppState['lpsReports']);
+      break;
+    case 'pengaturan':
+      setCollection('pengaturan', (data || {}) as AppState['pengaturan']);
+      break;
+  }
+}
 
 export function useFirebaseSync() {
   const activeKelas = useAppStore((state) => state.activeKelas);
@@ -42,25 +97,32 @@ export function useFirebaseSync() {
   const setHealth = useSyncStore((state) => state.setHealth);
   const setIsConnected = useSyncStore((state) => state.setIsConnected);
   const setLastSyncedAt = useSyncStore((state) => state.setLastSyncedAt);
+  const setErrorMessage = useSyncStore((state) => state.setErrorMessage);
+
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
-    // Mode Sandbox: Isolasi 100% dari Cloud
-    if (IS_MOCK) {
-      console.log('🛡️ SIMNI Sandbox Mode: Database Cloud dilindungi 100%. Menggunakan Mock Data lokal.');
-      setHealth('ready');
-      setIsConnected(true);
-      setLastSyncedAt(new Date().toISOString());
+    isMountedRef.current = true;
 
-      // Injeksi data lokal untuk kelas aktif jika belum ada
-      setCollection('students', MOCK_STUDENTS);
-      setCollection('mapelTP', MOCK_TP);
-      return;
-    }
+
+
+    // 1. FAST LOCAL HYDRATION VIA INDEXEDDB (0 network egress, instant render)
+    NODES.forEach(async ({ key, logical }) => {
+      const cacheKey = `${academicYear}_${activeKelas}_${logical}`;
+      try {
+        const cachedData = await loadOfflineSnapshot<Record<string, unknown>>(cacheKey);
+        if (cachedData && isMountedRef.current) {
+          applyCollectionData(setCollection, key, cachedData);
+        }
+      } catch (cacheErr) {
+        console.warn(`[Sync] Gagal membaca snapshot lokal [${key}]:`, cacheErr);
+      }
+    });
 
     const { database } = getFirebaseClient();
     const unsubs: Unsubscribe[] = [];
 
-    // 1. Connection Monitor
+    // 2. Connection Monitor
     const connectedRef = ref(database, '.info/connected');
     const unsubConn = onValue(connectedRef, (snap) => {
       const connected = !!snap.val();
@@ -69,57 +131,82 @@ export function useFirebaseSync() {
     });
     unsubs.push(unsubConn);
 
-    // 2. Realtime Node Bindings
-    const nodes = [
-      { key: 'students', logical: 'Siswa' },
-      { key: 'presensi', logical: 'Presensi' },
-      { key: 'mapelTP', logical: 'Mapel_TP' },
-      { key: 'nilaiTP', logical: 'Nilai_TP' },
-      { key: 'catatan', logical: 'Catatan' },
-      { key: 'jurnal', logical: 'Jurnal' },
-      { key: 'jadwal', logical: 'Jadwal' },
-      { key: 'dokumen', logical: 'Dokumen' },
-      { key: 'lpsTemplates', logical: 'LPS/Templates' },
-      { key: 'lpsReports', logical: 'LPS/Reports' },
-      { key: 'pengaturan', logical: 'Pengaturan/Identitas' }
-    ] as const;
-
-    let loadedCount = 0;
     setHealth('loading');
+    let loadedCount = 0;
 
-    nodes.forEach(({ key, logical }) => {
+    // 3. TARGETED / STALE-WHILE-REVALIDATE LISTENING (Preserves Free Tier Quota)
+    NODES.forEach(({ key, logical, isHeavyOrInfrequent }) => {
       try {
         const physical = resolveDatabasePath(logical, activeKelas, academicYear);
         const nodeRef = ref(database, physical);
 
-        const unsub = onValue(
-          nodeRef,
-          (snapshot) => {
-            const data = snapshot.val() || {};
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            setCollection(key as any, data);
+        if (isHeavyOrInfrequent) {
+          // Heavy nodes (Nilai_TP, LPS/Reports, Dokumen): One-shot GET on class change
+          // to eliminate multi-megabyte listener push loops on every keystroke
+          get(nodeRef)
+            .then((snapshot) => {
+              if (!isMountedRef.current) return;
+              const data = snapshot.val() || {};
+              applyCollectionData(setCollection, key, data);
+              const cacheKey = `${academicYear}_${activeKelas}_${logical}`;
+              void saveOfflineSnapshot(cacheKey, data);
 
-            loadedCount++;
-            setLastSyncedAt(new Date().toISOString());
+              loadedCount++;
+              setLastSyncedAt(new Date().toISOString());
+              if (loadedCount >= NODES.length) setHealth('ready');
+            })
+            .catch((err: unknown) => {
+              console.warn(`[Sync] One-time fetch fallback on [${key}]:`, err);
+              const errMsg = err instanceof Error ? err.message : String(err);
+              if (
+                errMsg.includes('PERMISSION_DENIED') ||
+                (typeof err === 'object' && err !== null && 'code' in err && (err as { code: string }).code === 'PERMISSION_DENIED')
+              ) {
+                setHealth('failed');
+                setErrorMessage(`Akses ditolak: Anda tidak memiliki izin untuk membaca data kelas ${activeKelas}.`);
+              }
+            });
+        } else {
+          // Lightweight operational nodes (Students, Presensi, Pengaturan): Listen to updates
+          const unsub = onValue(
+            nodeRef,
+            (snapshot) => {
+              if (!isMountedRef.current) return;
+              const data = snapshot.val() || {};
+              applyCollectionData(setCollection, key, data);
 
-            if (loadedCount >= nodes.length) {
-              setHealth('ready');
+              // Persist fresh copy to IndexedDB
+              const cacheKey = `${academicYear}_${activeKelas}_${logical}`;
+              void saveOfflineSnapshot(cacheKey, data);
+
+              loadedCount++;
+              setLastSyncedAt(new Date().toISOString());
+              if (loadedCount >= NODES.length) setHealth('ready');
+            },
+            (error) => {
+              console.warn(`[Sync] Listener error on [${key}]:`, error);
+              const errMsg = error?.message || '';
+              if (
+                errMsg.includes('PERMISSION_DENIED') ||
+                (error as unknown as { code?: string })?.code === 'PERMISSION_DENIED'
+              ) {
+                setHealth('failed');
+                setErrorMessage(`Akses ditolak: Anda tidak memiliki izin untuk memantau data kelas ${activeKelas}.`);
+              } else {
+                setHealth('partial');
+              }
             }
-          },
-          (error) => {
-            console.error(`Gagal sync node [${key}]:`, error);
-            setHealth('partial');
-          }
-        );
-
-        unsubs.push(unsub);
+          );
+          unsubs.push(unsub);
+        }
       } catch (err) {
-        console.error(`Error resolving path untuk [${key}]:`, err);
+        console.error(`[Sync] Path error on [${key}]:`, err);
       }
     });
 
     return () => {
+      isMountedRef.current = false;
       unsubs.forEach((u) => u());
     };
-  }, [activeKelas, academicYear, setCollection, setHealth, setIsConnected, setLastSyncedAt]);
+  }, [activeKelas, academicYear, setCollection, setHealth, setIsConnected, setLastSyncedAt, setErrorMessage]);
 }
