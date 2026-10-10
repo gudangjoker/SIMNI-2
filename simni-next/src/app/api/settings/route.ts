@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server';
 import { getSchoolSettingsDAL, saveSchoolSettingsDAL } from '@/lib/dal/settings-dal';
+import { getAccountsDAL, saveAccountsDAL } from '@/lib/dal/accounts-dal';
 import { SchoolSettingsSchema } from '@/lib/validations/settings-schema';
 import { ClassIdSchema, AcademicYearParamSchema } from '@/lib/validations/common-schema';
-import { requireAuth } from '@/lib/auth/server-session';
+import { requireAuth, _clearAccountsCacheForTesting } from '@/lib/auth/server-session';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { toSafeSchoolSettingsDTO } from '@/lib/security/dto';
 import { DalError } from '@/lib/dal/core';
@@ -77,6 +78,33 @@ export async function POST(request: NextRequest) {
       }
 
       await saveSchoolSettingsDAL(parsed.data.settings, parsed.data.classId, parsed.data.academicYear);
+
+      if (process.env.NODE_ENV !== 'test' && parsed.data.settings.wali_kelas?.trim() && auth.session) {
+        try {
+          const newName = parsed.data.settings.wali_kelas.trim();
+          const accounts = await getAccountsDAL();
+          let changed = false;
+          const nextAccounts = accounts.map((acc) => {
+            const isMatch =
+              acc.uid === auth.session?.uid ||
+              (Boolean(auth.session?.email) &&
+                Boolean(acc.email) &&
+                acc.email.toLowerCase() === auth.session.email.toLowerCase());
+            if (isMatch && acc.name !== newName) {
+              changed = true;
+              return { ...acc, name: newName };
+            }
+            return acc;
+          });
+          if (changed) {
+            await saveAccountsDAL(nextAccounts);
+            _clearAccountsCacheForTesting();
+          }
+        } catch (syncNameErr) {
+          console.warn('[Settings API] Gagal menyinkronkan nama profil guru ke akun:', syncNameErr);
+        }
+      }
+
       return apiSuccess(toSafeSchoolSettingsDTO(parsed.data.settings));
     } catch (err: unknown) {
       if (err instanceof Error && err.message.startsWith('CONFLICT_VERSION')) {

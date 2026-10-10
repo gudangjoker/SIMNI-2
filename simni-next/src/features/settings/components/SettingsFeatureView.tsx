@@ -57,9 +57,29 @@ export default function SettingsFeatureView() {
   const [tahunPelajaran, setTahunPelajaran] = useState(settings.tahun_pelajaran);
   const [kepalaSekolah, setKepalaSekolah] = useState(settings.kepala_sekolah || '');
   const [nuks, setNuks] = useState(settings.nuks_kepala_sekolah || '');
-  const [waliKelas, setWaliKelas] = useState(settings.wali_kelas || '');
+  const [waliKelas, setWaliKelas] = useState(settings.wali_kelas || currentUser?.name || '');
   const [nuptk, setNuptk] = useState(settings.nuptk_wali_kelas || '');
   const [isSaving, setIsSaving] = useState(false);
+
+  React.useEffect(() => {
+    setNamaSekolah(settings.nama_sekolah || '');
+    setNamaYayasan(settings.nama_yayasan || '');
+    setTahunPelajaran(settings.tahun_pelajaran || '');
+    setKepalaSekolah(settings.kepala_sekolah || '');
+    setNuks(settings.nuks_kepala_sekolah || '');
+    setWaliKelas(settings.wali_kelas || currentUser?.name || '');
+    setNuptk(settings.nuptk_wali_kelas || '');
+  }, [
+    activeKelas,
+    settings.nama_sekolah,
+    settings.nama_yayasan,
+    settings.tahun_pelajaran,
+    settings.kepala_sekolah,
+    settings.nuks_kepala_sekolah,
+    settings.wali_kelas,
+    settings.nuptk_wali_kelas,
+    currentUser?.name
+  ]);
 
   // Local Class Restore State
   const [isClassRestoreModalOpen, setIsClassRestoreModalOpen] = useState(false);
@@ -101,6 +121,24 @@ export default function SettingsFeatureView() {
 
     if (res.success) {
       setCollection('pengaturan', updated);
+      if (waliKelas.trim()) {
+        const trimmedName = waliKelas.trim();
+        const state = useAppStore.getState();
+        if (state.currentUser) {
+          state.setCurrentUser({ ...state.currentUser, name: trimmedName });
+        }
+        if (state.accounts?.length) {
+          const updatedAccounts = state.accounts.map((acc) =>
+            acc.uid === state.currentUser.uid ||
+            (Boolean(state.currentUser.email) &&
+              Boolean(acc.email) &&
+              acc.email.toLowerCase() === state.currentUser.email.toLowerCase())
+              ? { ...acc, name: trimmedName }
+              : acc
+          );
+          state.setAccounts(updatedAccounts);
+        }
+      }
       if (res.pending) {
         toast('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
       } else {

@@ -21,6 +21,8 @@ interface NavigationDrawerProps {
 export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onClose }) => {
   const pathname = usePathname();
   const currentUser = useAppStore((state) => state.currentUser);
+  const pengaturan = useAppStore((state) => state.pengaturan);
+  const displayTeacherName = pengaturan?.wali_kelas?.trim() || currentUser?.name || 'User';
 
   const navItems = [
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -79,10 +81,10 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
         {/* User Info Badge */}
         <div className="px-5 py-3 bg-slate-50 dark:bg-zinc-900 border-b border-slate-100 dark:border-zinc-800 flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xs shrink-0">
-            {currentUser?.name ? currentUser.name.charAt(0) : 'U'}
+            {displayTeacherName.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate">{currentUser?.name || 'User'}</p>
+            <p className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate">{displayTeacherName}</p>
             <p className="text-[10px] font-semibold text-slate-500 capitalize">
               {currentUser?.role === 'superuser' 
                 ? 'Superuser (IT)' 

@@ -156,6 +156,7 @@ export const useAppStore = create<AppState>((set) => ({
         user = {
           ...user,
           uid: matched.uid,
+          name: matched.name || user.name,
           assignedClass: matched.assignedClass,
           subject: matched.subject,
           assignedGradeLevel: matched.assignedGradeLevel
@@ -209,10 +210,16 @@ export const useAppStore = create<AppState>((set) => ({
             a.email.toLowerCase() === state.currentUser.email.toLowerCase()) ||
           (state.currentUser.uid === 'USR_001' && a.uid === 'aKyL89bhK0VPsZr6xmmEwzZFCZZ2')
       );
-      if (matched && matched.uid !== state.currentUser.uid) {
+      if (
+        matched &&
+        (matched.uid !== state.currentUser.uid ||
+          (Boolean(matched.name) && matched.name !== state.currentUser.name) ||
+          matched.assignedClass !== state.currentUser.assignedClass)
+      ) {
         const nextUser = {
           ...state.currentUser,
           uid: matched.uid,
+          name: matched.name || state.currentUser.name,
           assignedClass: matched.assignedClass,
           subject: matched.subject,
           assignedGradeLevel: matched.assignedGradeLevel
