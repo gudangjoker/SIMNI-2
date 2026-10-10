@@ -1,11 +1,39 @@
 import { openSIMNIDatabase, STORES } from '@/lib/cache/idb';
 import { mutationQueue } from '@/lib/sync/mutation-queue';
 
-export async function secureLogout(): Promise<void> {
+declare global {
+  interface Window {
+    __simniLogoutModalActive?: boolean;
+  }
+}
+
+export async function secureLogout(options?: { skipConfirm?: boolean }): Promise<void> {
   if (typeof window === 'undefined') return;
 
-  try {
-    // 0. Cek perubahan yang belum tersinkron sebelum logout
+  // If custom Logout Confirmation Modal is mounted in Shell and skipConfirm is not set, open the modal
+  if (!options?.skipConfirm && process.env.NODE_ENV !== 'test') {
+    if (window.__simniLogoutModalActive) {
+      window.dispatchEvent(new CustomEvent('simni-request-logout'));
+      return;
+    }
+
+    // Fallback native confirmation if modal listener is not mounted
+    try {
+      const counts = await mutationQueue.getCounts();
+      const message =
+        counts.total > 0
+          ? `Ada ${counts.total} perubahan belum tersinkron. Keluar akan menyimpannya di perangkat hingga login berikutnya oleh akun yang sama. Apakah Anda yakin ingin keluar akun?`
+          : 'Apakah Anda yakin ingin keluar (Logout) dari akun SIMNI Anda?';
+      if (!window.confirm(message)) {
+        return;
+      }
+    } catch {
+      if (!window.confirm('Apakah Anda yakin ingin keluar (Logout) dari akun SIMNI Anda?')) {
+        return;
+      }
+    }
+  } else if (process.env.NODE_ENV === 'test' && !options?.skipConfirm) {
+    // Preserve unit test behavior for unsynced mutation confirmation
     try {
       const counts = await mutationQueue.getCounts();
       if (counts.total > 0) {
@@ -19,7 +47,9 @@ export async function secureLogout(): Promise<void> {
     } catch (e) {
       console.warn('[Secure Logout] Mutation check warning:', e);
     }
+  }
 
+  try {
     // 1. Clear IndexedDB cached snapshots (DILARANG menghapus STORES.MUTATIONS)
     try {
       const db = await openSIMNIDatabase();

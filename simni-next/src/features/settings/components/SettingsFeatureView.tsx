@@ -331,48 +331,37 @@ export default function SettingsFeatureView() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto max-w-full">
-            <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-zinc-800 rounded-xl border border-slate-200/80 dark:border-zinc-700 overflow-x-auto touch-pan-x max-w-full">
-              <button
-                onClick={() => setActiveTab('sekolah')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  activeTab === 'sekolah'
-                    ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
-                }`}
-              >
-                Identitas Sekolah
-              </button>
-              <button
-                onClick={() => setActiveTab('guru')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  activeTab === 'guru'
-                    ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
-                }`}
-              >
-                Profil Guru
-              </button>
-              <button
-                onClick={() => setActiveTab('database')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                  activeTab === 'database'
-                    ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
-                }`}
-              >
-                <Database className="w-3.5 h-3.5" />
-                Database &amp; Ekspor
-              </button>
-            </div>
-
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-zinc-800 rounded-xl border border-slate-200/80 dark:border-zinc-700 self-start sm:self-auto overflow-x-auto touch-pan-x max-w-full">
             <button
-              type="button"
-              onClick={() => void secureLogout()}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/60 border border-rose-200/80 dark:border-rose-800/60 transition-colors cursor-pointer"
+              onClick={() => setActiveTab('sekolah')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                activeTab === 'sekolah'
+                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
+              }`}
             >
-              <LogOut className="w-3.5 h-3.5" />
-              Keluar Akun
+              Identitas Sekolah
+            </button>
+            <button
+              onClick={() => setActiveTab('guru')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                activeTab === 'guru'
+                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
+              }`}
+            >
+              Profil Guru
+            </button>
+            <button
+              onClick={() => setActiveTab('database')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                activeTab === 'database'
+                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
+              }`}
+            >
+              <Database className="w-3.5 h-3.5" />
+              Database &amp; Ekspor
             </button>
           </div>
         </div>
