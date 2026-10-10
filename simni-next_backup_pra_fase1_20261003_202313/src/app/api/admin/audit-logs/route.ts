@@ -1,0 +1,24 @@
+import { NextRequest } from 'next/server';
+import { getAuditLogs } from '@/lib/audit/audit-service';
+import { requireAuth } from '@/lib/auth/server-session';
+import { apiSuccess, apiError } from '@/lib/utils/api-response';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest) {
+  try {
+    const auth = await requireAuth(req, ['superuser']);
+    if (auth.error) {
+      return apiError(auth.error, undefined, auth.status || 403);
+    }
+
+    const { searchParams } = new URL(req.url);
+    const limit = parseInt(searchParams.get('limit') || '100', 10);
+    const workspaceId = searchParams.get('workspaceId') || 'admin-kelas-3a';
+
+    const logs = await getAuditLogs(workspaceId, limit);
+    return apiSuccess(logs);
+  } catch (err: unknown) {
+    return apiError('Gagal memuat log audit administratif.', err, 500);
+  }
+}

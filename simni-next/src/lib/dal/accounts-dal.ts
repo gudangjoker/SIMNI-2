@@ -1,6 +1,6 @@
 import 'server-only';
 import { dalGetAdministrative, dalSetAdministrative, dalTransactionAdministrative } from './core';
-import { UserSession, ClassId, SpecialistSubject } from '@/types/auth';
+import { UserSession, ClassId, SpecialistSubject, SpecialistGradeLevel } from '@/types/auth';
 import { PRESET_ACCOUNTS } from '@/lib/auth/access-policy';
 
 export async function getAccountsDAL(): Promise<UserSession[]> {
@@ -15,7 +15,8 @@ export async function saveAccountsDAL(accounts: UserSession[]): Promise<boolean>
 export async function updateUserAssignmentDAL(
   uid: string,
   assignedClass: ClassId,
-  subject?: SpecialistSubject
+  subject?: SpecialistSubject,
+  assignedGradeLevel?: SpecialistGradeLevel
 ): Promise<boolean> {
   await dalTransactionAdministrative<UserSession[]>('accounts/users', (current) => {
     const list = current && current.length > 0 ? current : PRESET_ACCOUNTS;
@@ -24,7 +25,8 @@ export async function updateUserAssignmentDAL(
         return {
           ...acc,
           assignedClass,
-          ...(subject !== undefined ? { subject } : {})
+          ...(subject !== undefined ? { subject } : {}),
+          ...(assignedGradeLevel !== undefined ? { assignedGradeLevel } : {})
         };
       }
       return acc;

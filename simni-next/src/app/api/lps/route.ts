@@ -37,6 +37,14 @@ export async function GET(request: NextRequest) {
     }
     const academicYear = yearParsed.data;
 
+    if (auth.session?.role === 'guru_mapel' || auth.session?.role === 'operator') {
+      return apiError(
+        'Akses ditolak: Laporan Perkembangan Siswa (LPS) bersifat rahasia wali kelas dan tidak dapat diakses oleh peran Anda.',
+        undefined,
+        403
+      );
+    }
+
     if (!canReadClass(auth.session, classIdParsed.data)) {
       return apiError(`Akses ditolak: Anda tidak memiliki wewenang untuk membaca data LPS kelas ${classIdParsed.data}.`, undefined, 403);
     }

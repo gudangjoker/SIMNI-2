@@ -29,7 +29,11 @@ export async function GET(req: NextRequest) {
       }
 
       // Pembatasan otorisasi riwayat pendaftaran siswa
-      if (auth.session?.role !== 'superuser') {
+      if (
+        auth.session?.role !== 'superuser' &&
+        auth.session?.role !== 'kepala_sekolah' &&
+        auth.session?.role !== 'operator'
+      ) {
         if (auth.session?.role === 'guru_kelas' && auth.session.assignedClass) {
           const currentStudents = await getStudentsDAL(auth.session.assignedClass, '2026-2027');
           if (!currentStudents[studentNisn]) {

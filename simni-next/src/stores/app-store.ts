@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ClassId, UserSession, SpecialistSubject } from '@/types/auth';
+import { ClassId, UserSession, SpecialistSubject, SpecialistGradeLevel } from '@/types/auth';
 import { 
   DEFAULT_USER_SESSION, canChangeClass, PRESET_ACCOUNTS, 
   getStoredAccounts, saveStoredAccounts,
@@ -7,6 +7,7 @@ import {
   INITIAL_ALUMNI, getStoredAlumni, saveStoredAlumni,
   INITIAL_MUTATIONS, getStoredMutations, saveStoredMutations
 } from '@/lib/auth/access-policy';
+import { getAllowedClassesForSpecialist } from '@/lib/auth/workspace-registry';
 import { Student, StudentPromotionProposal, AlumniRecord, StudentMutationRecord } from '@/types/student';
 import { AttendanceRecord } from '@/types/attendance';
 import { LearningObjective, Grade } from '@/types/grade';
@@ -16,6 +17,19 @@ import { DocumentAsset } from '@/types/document';
 import { LPSTemplate, LPSReport } from '@/types/lps';
 import { SchoolSettings } from '@/types/settings';
 import { mutationQueue } from '@/lib/sync/mutation-queue';
+
+function resolveSafeActiveKelas(user: UserSession, currentActiveKelas: ClassId): ClassId {
+  if (!canChangeClass(user.role)) {
+    return user.assignedClass;
+  }
+  if (user.role === 'guru_mapel') {
+    const allowed = getAllowedClassesForSpecialist(user.assignedGradeLevel);
+    if (!allowed.includes(currentActiveKelas)) {
+      return allowed[0] || user.assignedClass;
+    }
+  }
+  return currentActiveKelas;
+}
 
 export interface AppState {
   // Academic & Operational Collections
@@ -47,7 +61,12 @@ export interface AppState {
   setActiveKelas: (kelas: ClassId) => void;
   setAcademicYear: (year: string) => void;
   setAccounts: (accounts: UserSession[]) => void;
-  updateUserAssignment: (uid: string, assignedClass: ClassId, subject?: SpecialistSubject) => void;
+  updateUserAssignment: (
+    uid: string,
+    assignedClass: ClassId,
+    subject?: SpecialistSubject,
+    assignedGradeLevel?: SpecialistGradeLevel
+  ) => void;
   resetAccountsToDefault: () => void;
 
   // Student Promotion, Transfer, Mutation & Graduation Actions
@@ -138,7 +157,7 @@ export const useAppStore = create<AppState>((set) => ({
         alumni: storedAlumni,
         mutations: storedMutations,
         currentUser: user,
-        activeKelas: canChangeClass(user.role) ? state.activeKelas : user.assignedClass,
+        activeKelas: resolveSafeActiveKelas(user, state.activeKelas),
         academicYear: rawYear || state.academicYear
       }));
     } catch (err) {
@@ -156,7 +175,7 @@ export const useAppStore = create<AppState>((set) => ({
     }
     set((state) => ({
       currentUser: user,
-      activeKelas: canChangeClass(user.role) ? state.activeKelas : user.assignedClass
+      activeKelas: resolveSafeActiveKelas(user, user.assignedClass || state.activeKelas)
     }));
     void mutationQueue.onUserLogin(user.uid);
   },
@@ -389,15 +408,19 @@ export const useAppStore = create<AppState>((set) => ({
     });
   },
 
-  updateUserAssignment: (uid, assignedClass, subject) => {
-    mutationQueue.enqueue('/api/accounts', 'POST', { action: 'update_assignment', payload: { uid, assignedClass, subject } });
+  updateUserAssignment: (uid, assignedClass, subject, assignedGradeLevel) => {
+    mutationQueue.enqueue('/api/accounts', 'POST', {
+      action: 'update_assignment',
+      payload: { uid, assignedClass, subject, assignedGradeLevel }
+    });
     set((state) => {
       const nextAccounts = state.accounts.map((acc) => {
         if (acc.uid === uid) {
           return {
             ...acc,
             assignedClass,
-            ...(subject !== undefined ? { subject } : {})
+            ...(subject !== undefined ? { subject } : {}),
+            ...(assignedGradeLevel !== undefined ? { assignedGradeLevel } : {})
           };
         }
         return acc;
@@ -412,14 +435,13 @@ export const useAppStore = create<AppState>((set) => ({
         nextCurrentUser = {
           ...state.currentUser,
           assignedClass,
-          ...(subject !== undefined ? { subject } : {})
+          ...(subject !== undefined ? { subject } : {}),
+          ...(assignedGradeLevel !== undefined ? { assignedGradeLevel } : {})
         };
         if (typeof window !== 'undefined') {
           localStorage.setItem('simni_current_user', JSON.stringify(nextCurrentUser));
         }
-        if (!canChangeClass(nextCurrentUser.role)) {
-          nextActiveKelas = assignedClass;
-        }
+        nextActiveKelas = resolveSafeActiveKelas(nextCurrentUser, assignedClass);
       }
 
       return {
@@ -441,17 +463,14 @@ export const useAppStore = create<AppState>((set) => ({
       return {
         accounts: PRESET_ACCOUNTS,
         currentUser: user,
-        activeKelas: canChangeClass(user.role) ? state.activeKelas : user.assignedClass
+        activeKelas: resolveSafeActiveKelas(user, state.activeKelas)
       };
     });
   },
 
-  setActiveKelas: (kelas) => set((state) => {
-    if (!canChangeClass(state.currentUser.role)) {
-      return { activeKelas: state.currentUser.assignedClass };
-    }
-    return { activeKelas: kelas };
-  }),
+  setActiveKelas: (kelas) => set((state) => ({
+    activeKelas: resolveSafeActiveKelas(state.currentUser, kelas)
+  })),
 
   setAcademicYear: (year) => {
     if (typeof window !== 'undefined') {

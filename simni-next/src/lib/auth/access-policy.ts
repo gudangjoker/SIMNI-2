@@ -93,9 +93,9 @@ export function isRouteAllowed(role: UserRole, pathname: string): boolean {
 }
 
 // Cek apakah peran diizinkan berganti kelas di header
-// Aturan: Hanya Guru Mapel yang memiliki hak mengganti filter kelas di header navigasi
+// Aturan: Guru Mapel, Kepala Sekolah, dan Operator memiliki hak mengganti filter kelas di header navigasi
 export function canChangeClass(role: UserRole): boolean {
-  return role === 'guru_mapel';
+  return role === 'guru_mapel' || role === 'kepala_sekolah' || role === 'operator';
 }
 
 export interface WriteContext {

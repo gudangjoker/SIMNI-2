@@ -126,10 +126,77 @@ describe('Access Policy & Permission Matrix (access-policy.ts)', () => {
       expect(isRouteAllowed('guru_mapel', '/lps')).toBe(false);
     });
 
-    it('12. Hanya Guru Mapel yang memiliki hak mengganti filter kelas di header navigasi', () => {
+    it('12. Guru Mapel, Kepala Sekolah, dan Operator memiliki hak mengganti filter kelas di header navigasi', () => {
       expect(canChangeClass('guru_mapel')).toBe(true);
+      expect(canChangeClass('kepala_sekolah')).toBe(true);
+      expect(canChangeClass('operator')).toBe(true);
       expect(canChangeClass('guru_kelas')).toBe(false);
       expect(canChangeClass('superuser')).toBe(false);
+    });
+
+    it('13. Isolasi Jenjang Guru Mapel (1-3 vs 4-6) berjalan ketat pada canReadClass dan canWriteClass', () => {
+      const pjok123: UserSession = {
+        uid: 'USR_PJOK_1',
+        name: 'Guru PJOK 1-3',
+        email: 'pjok1@sekolah.id',
+        role: 'guru_mapel',
+        assignedClass: '1A',
+        subject: 'PJOK',
+        assignedGradeLevel: '1-3'
+      };
+      const pai456: UserSession = {
+        uid: 'USR_PAI_2',
+        name: 'Guru PAI 4-6',
+        email: 'pai2@sekolah.id',
+        role: 'guru_mapel',
+        assignedClass: '4A',
+        subject: 'PAI',
+        assignedGradeLevel: '4-6'
+      };
+
+      expect(canReadClass(pjok123, '1A')).toBe(true);
+      expect(canReadClass(pjok123, '3B')).toBe(true);
+      expect(canReadClass(pjok123, '4A')).toBe(false);
+      expect(canWriteClass(pjok123, '2A', { category: 'grades', subject: 'PJOK' })).toBe(true);
+      expect(canWriteClass(pjok123, '4A', { category: 'grades', subject: 'PJOK' })).toBe(false);
+
+      expect(canReadClass(pai456, '4A')).toBe(true);
+      expect(canReadClass(pai456, '6B')).toBe(true);
+      expect(canReadClass(pai456, '3B')).toBe(false);
+      expect(canWriteClass(pai456, '5A', { category: 'grades', subject: 'Pendidikan Agama Islam' })).toBe(true);
+      expect(canWriteClass(pai456, '2A', { category: 'grades', subject: 'Pendidikan Agama Islam' })).toBe(false);
+    });
+
+    it('14. Kepala Sekolah dapat membaca semua kelas (supervisi) tetapi dilarang mengubah nilai harian', () => {
+      const kepsek: UserSession = {
+        uid: 'USR_KEPSEK',
+        name: 'Kepala Sekolah',
+        email: 'kepsek@sekolah.id',
+        role: 'kepala_sekolah',
+        assignedClass: '1A',
+        assignedGradeLevel: 'all'
+      };
+      expect(canReadClass(kepsek, '1A')).toBe(true);
+      expect(canReadClass(kepsek, '6B')).toBe(true);
+      expect(canWriteClass(kepsek, '1A', { category: 'grades', subject: 'Matematika' })).toBe(false);
+      expect(canWriteClass(kepsek, '1A', { category: 'students' })).toBe(false);
+    });
+
+    it('15. Operator Sekolah dapat mengelola siswa & pengaturan, tetapi dilarang mengubah nilai & catatan wali', () => {
+      const operator: UserSession = {
+        uid: 'USR_OPERATOR',
+        name: 'Operator TU',
+        email: 'operator@sekolah.id',
+        role: 'operator',
+        assignedClass: '1A',
+        assignedGradeLevel: 'all'
+      };
+      expect(canReadClass(operator, '1A')).toBe(true);
+      expect(canReadClass(operator, '6B')).toBe(true);
+      expect(canWriteClass(operator, '1A', { category: 'students' })).toBe(true);
+      expect(canWriteClass(operator, '5B', { category: 'settings' })).toBe(true);
+      expect(canWriteClass(operator, '1A', { category: 'grades', subject: 'PJOK' })).toBe(false);
+      expect(canWriteClass(operator, '1A', { category: 'notes' })).toBe(false);
     });
   });
 });

@@ -3,11 +3,11 @@ import { createHash, randomBytes } from 'crypto';
 import { getAccountsDAL, saveAccountsDAL, updateUserAssignmentDAL } from '@/lib/dal/accounts-dal';
 import { UpdateAssignmentSchema } from '@/lib/validations/account-schema';
 import { PRESET_ACCOUNTS } from '@/lib/auth/access-policy';
-import { requireAuth } from '@/lib/auth/server-session';
+import { requireAuth, _clearAccountsCacheForTesting } from '@/lib/auth/server-session';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { toSafeUserListDTO } from '@/lib/security/dto';
 import { getFirebaseAdmin } from '@/lib/firebase/admin';
-import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
+import { workspaceIdForClass, workspaceIdForSpecialist } from '@/lib/auth/workspace-registry';
 import { DalError } from '@/lib/dal/core';
 import { withIdempotency } from '@/lib/security/idempotency';
 
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireAuth(request, ['superuser']);
+  const auth = await requireAuth(request, ['superuser', 'operator']);
   if (auth.error) {
     return apiError(auth.error, undefined, auth.status || 403);
   }
@@ -46,18 +46,41 @@ export async function POST(request: NextRequest) {
         if (!parsed.success) {
           return apiError('Data penugasan akun tidak valid.', undefined, 400);
         }
-        await updateUserAssignmentDAL(parsed.data.uid, parsed.data.assignedClass, parsed.data.subject);
+
+        // Boundary Operator: Operator tidak boleh memodifikasi akun Superuser atau Kepala Sekolah
+        if (auth.session?.role === 'operator') {
+          const currentAccounts = await getAccountsDAL();
+          const targetAcc = currentAccounts.find((a) => a.uid === parsed.data.uid);
+          if (targetAcc && (targetAcc.role === 'superuser' || targetAcc.role === 'kepala_sekolah')) {
+            return apiError('Akses ditolak: Operator tidak berwenang mengubah penugasan akun Superuser atau Kepala Sekolah.', undefined, 403);
+          }
+        }
+
+        await updateUserAssignmentDAL(
+          parsed.data.uid,
+          parsed.data.assignedClass,
+          parsed.data.subject,
+          parsed.data.assignedGradeLevel
+        );
+        _clearAccountsCacheForTesting();
         const nextAccounts = await getAccountsDAL();
         const updatedUser = nextAccounts.find((a) => a.uid === parsed.data.uid);
 
         if (updatedUser) {
           try {
             const { adminAuth } = getFirebaseAdmin();
-            const wsId = workspaceIdForClass(updatedUser.assignedClass);
+            const wsId =
+              updatedUser.role === 'guru_mapel' && updatedUser.subject
+                ? workspaceIdForSpecialist(updatedUser.subject, updatedUser.assignedGradeLevel)
+                : updatedUser.role === 'operator'
+                ? 'ws_admin'
+                : workspaceIdForClass(updatedUser.assignedClass);
             await adminAuth.setCustomUserClaims(updatedUser.uid, {
               role: updatedUser.role,
               workspaceId: wsId,
-              assignedClass: updatedUser.assignedClass
+              assignedClass: updatedUser.assignedClass,
+              subject: updatedUser.subject || null,
+              gradeLevel: updatedUser.assignedGradeLevel || null
             });
             await adminAuth.revokeRefreshTokens(updatedUser.uid);
           } catch (claimsErr) {
@@ -90,7 +113,11 @@ export async function POST(request: NextRequest) {
       }
 
       if (action === 'reset_accounts') {
+        if (auth.session?.role !== 'superuser') {
+          return apiError('Akses ditolak: Hanya Superuser yang berwenang mereset seluruh akun ke konfigurasi default.', undefined, 403);
+        }
         await saveAccountsDAL(PRESET_ACCOUNTS);
+        _clearAccountsCacheForTesting();
         return apiSuccess(toSafeUserListDTO(PRESET_ACCOUNTS));
       }
 

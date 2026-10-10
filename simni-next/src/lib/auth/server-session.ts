@@ -137,7 +137,12 @@ export async function requireAuth(
       };
     }
 
-    if (liveAccount.role !== session.role || liveAccount.assignedClass !== session.assignedClass) {
+    if (
+      liveAccount.role !== session.role ||
+      liveAccount.assignedClass !== session.assignedClass ||
+      (liveAccount.subject || undefined) !== (session.subject || undefined) ||
+      (liveAccount.assignedGradeLevel || undefined) !== (session.assignedGradeLevel || undefined)
+    ) {
       return {
         session: null,
         error: 'Sesi tidak lagi valid: Peran atau kelas akun telah diperbarui. Silakan login kembali.',

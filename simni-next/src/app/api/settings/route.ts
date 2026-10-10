@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
   const sizeError = checkContentLength(request, MAX_JSON_BODY_BYTES);
   if (sizeError) return sizeError;
 
-  const auth = await requireAuth(request, ['superuser']);
+  const auth = await requireAuth(request, ['superuser', 'operator', 'guru_kelas']);
   if (auth.error) {
     return apiError(auth.error, undefined, auth.status || 403);
   }
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (!canWriteClass(auth.session, parsed.data.classId, { category: 'settings' })) {
-        return apiError('Akses ditolak: Hanya superuser yang berwenang mengubah pengaturan sekolah.', undefined, 403);
+        return apiError('Akses ditolak: Anda tidak berwenang mengubah pengaturan kelas ini.', undefined, 403);
       }
 
       await saveSchoolSettingsDAL(parsed.data.settings, parsed.data.classId, parsed.data.academicYear);

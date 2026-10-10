@@ -33,8 +33,8 @@ export async function GET(request: NextRequest) {
     const assignedClass = auth.session?.assignedClass;
 
     if (type === 'alumni') {
-      if (role !== 'superuser') {
-        return apiError('Akses direktori alumni hanya diperuntukkan bagi superuser.', undefined, 403);
+      if (role !== 'superuser' && role !== 'kepala_sekolah' && role !== 'operator') {
+        return apiError('Akses direktori alumni hanya diperuntukkan bagi pimpinan dan operator sekolah.', undefined, 403);
       }
       const data = await getAlumniDAL();
       return apiSuccess(data);
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
 
     if (type === 'mutations') {
       const data = await getMutationsDAL();
-      if (role === 'superuser') {
+      if (role === 'superuser' || role === 'kepala_sekolah' || role === 'operator') {
         return apiSuccess(data);
       }
       if (role === 'guru_kelas') {
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
     // Proposals
     const data = await getProposalsDAL();
-    if (role === 'superuser') {
+    if (role === 'superuser' || role === 'kepala_sekolah' || role === 'operator') {
       return apiSuccess(data);
     }
     if (role === 'guru_kelas') {
@@ -97,8 +97,12 @@ export async function POST(request: NextRequest) {
       }
 
       if (action === 'submit_proposal') {
-        if (auth.session?.role !== 'superuser' && auth.session?.role !== 'guru_kelas') {
-          return apiError('Hanya guru kelas atau superuser yang berwenang mengajukan usulan rombel.', undefined, 403);
+        if (
+          auth.session?.role !== 'superuser' &&
+          auth.session?.role !== 'operator' &&
+          auth.session?.role !== 'guru_kelas'
+        ) {
+          return apiError('Hanya guru kelas, operator, atau superuser yang berwenang mengajukan usulan rombel.', undefined, 403);
         }
         const parsed = StudentPromotionProposalSchema.safeParse(body.proposal);
         if (!parsed.success) {
@@ -146,7 +150,7 @@ export async function POST(request: NextRequest) {
         try {
           // Mutate student classes in target academic year and archive permanent enrollment history
           for (const item of proposal.students) {
-            if (item.targetClass === 'PJOK') continue;
+            if (item.targetClass === 'PJOK' || item.targetClass === 'PAI') continue;
 
             // Pengecekan idempoten: lewati jika siswa sudah ada dengan Kelas yang sama di targetAcademicYear
             const targetStudents = await getStudentsDAL(item.targetClass, proposal.targetAcademicYear);
@@ -237,8 +241,12 @@ export async function POST(request: NextRequest) {
       }
 
       if (action === 'mutate_student') {
-        if (auth.session?.role !== 'superuser' && auth.session?.role !== 'guru_kelas') {
-          return apiError('Hanya guru kelas atau superuser yang berwenang mencatat mutasi siswa.', undefined, 403);
+        if (
+          auth.session?.role !== 'superuser' &&
+          auth.session?.role !== 'operator' &&
+          auth.session?.role !== 'guru_kelas'
+        ) {
+          return apiError('Hanya guru kelas, operator, atau superuser yang berwenang mencatat mutasi siswa.', undefined, 403);
         }
         const parsed = StudentMutationRecordSchema.safeParse(body.record);
         if (!parsed.success) {

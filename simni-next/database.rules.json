@@ -8,7 +8,7 @@
         ".write": false,
         "settings": {
           "identity": {
-            ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || auth.token.workspaceId === $workspaceId)",
+            ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || auth.token.role === 'guru_mapel' || auth.token.workspaceId === $workspaceId)",
             ".validate": "newData.hasChildren(['nama_aplikasi', 'tahun_pelajaran'])"
           }
         },
@@ -41,6 +41,10 @@
             "Jadwal": {
               ".read": "auth != null",
               ".indexOn": ["hari", "jamKe"]
+            },
+            "Dokumen": {
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || auth.token.workspaceId === $workspaceId || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || $workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pai_123' || $workspaceId == 'ws_pjok')) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || $workspaceId == 'ws_pjok_456' || $workspaceId == 'ws_pai_456')) || auth.token.gradeLevel == 'all' || auth.token.gradeLevel == null)))",
+              ".indexOn": ["Kategori", "Nama"]
             },
             "LPS": {
               ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.workspaceId === $workspaceId)",

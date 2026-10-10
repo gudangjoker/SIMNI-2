@@ -405,6 +405,11 @@ export default function StudentsFeatureView() {
     }
   };
 
+  const canEditStudents =
+    currentUser?.role === 'superuser' ||
+    currentUser?.role === 'operator' ||
+    currentUser?.role === 'guru_kelas';
+
   return (
     <Shell>
       <div className="space-y-6">
@@ -420,23 +425,27 @@ export default function StudentsFeatureView() {
           </div>
 
           <div className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full touch-pan-x">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsTemplateModalOpen(true)}
-              title="Unduh template Excel bergaris tabel & header rapi"
-            >
-              <FileDown className="w-3.5 h-3.5 mr-1" /> Template Excel
-            </Button>
+            {canEditStudents && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsTemplateModalOpen(true)}
+                title="Unduh template Excel bergaris tabel & header rapi"
+              >
+                <FileDown className="w-3.5 h-3.5 mr-1" /> Template Excel
+              </Button>
+            )}
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsImportModalOpen(true)}
-              title="Impor data siswa dari file spreadsheet Excel"
-            >
-              <Upload className="w-3.5 h-3.5 mr-1" /> Impor Siswa
-            </Button>
+            {canEditStudents && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsImportModalOpen(true)}
+                title="Impor data siswa dari file spreadsheet Excel"
+              >
+                <Upload className="w-3.5 h-3.5 mr-1" /> Impor Siswa
+              </Button>
+            )}
 
             <Button
               variant="outline"
@@ -467,21 +476,25 @@ export default function StudentsFeatureView() {
               </Link>
             )}
 
-            <Button
-              variant={isBatchMode ? 'secondary' : 'outline'}
-              size="sm"
-              onClick={() => {
-                setIsBatchMode(!isBatchMode);
-                setSelectedNisns([]);
-              }}
-            >
-              <CheckSquare className="w-3.5 h-3.5 mr-1" />
-              {isBatchMode ? 'Batal Pilih' : 'Pilih Massal'}
-            </Button>
+            {canEditStudents && (
+              <Button
+                variant={isBatchMode ? 'secondary' : 'outline'}
+                size="sm"
+                onClick={() => {
+                  setIsBatchMode(!isBatchMode);
+                  setSelectedNisns([]);
+                }}
+              >
+                <CheckSquare className="w-3.5 h-3.5 mr-1" />
+                {isBatchMode ? 'Batal Pilih' : 'Pilih Massal'}
+              </Button>
+            )}
 
-            <Button variant="primary" size="sm" onClick={openAddModal}>
-              <UserPlus className="w-3.5 h-3.5 mr-1" /> Tambah Siswa
-            </Button>
+            {canEditStudents && (
+              <Button variant="primary" size="sm" onClick={openAddModal}>
+                <UserPlus className="w-3.5 h-3.5 mr-1" /> Tambah Siswa
+              </Button>
+            )}
           </div>
         </div>
 
@@ -498,7 +511,7 @@ export default function StudentsFeatureView() {
         </div>
 
         {/* Floating Batch Action Bar */}
-        {isBatchMode && (
+        {isBatchMode && canEditStudents && (
           <div className="p-3 bg-indigo-600 text-white rounded-2xl shadow-xl flex items-center justify-between animate-in slide-in-from-bottom duration-150">
             <div className="flex items-center gap-3">
               <button onClick={toggleSelectAll} className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
@@ -529,7 +542,7 @@ export default function StudentsFeatureView() {
                   }`}
                 >
                   <div className="flex items-start gap-3">
-                    {isBatchMode && (
+                    {isBatchMode && canEditStudents && (
                       <button
                         onClick={() => toggleSelectStudent(student.NISN)}
                         className="mt-1 text-slate-400 hover:text-indigo-600 cursor-pointer"
@@ -568,19 +581,23 @@ export default function StudentsFeatureView() {
                     <Button variant="ghost" size="sm" onClick={() => openDetailModal(student)} title="Kartu Pelajar & QR Presensi">
                       <QrCode className="w-3.5 h-3.5 mr-1 text-indigo-500" /> Kartu QR
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => openEditModal(student)} title="Ubah Data Siswa">
-                      <Edit className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-400" />
-                    </Button>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      onClick={() => openMutationModal(student)} 
-                      title="Mutasi Keluar (Pindah Sekolah) / Hapus Siswa"
-                      className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                    >
-                      <UserMinus className="w-3.5 h-3.5 mr-1" />
-                      <span className="text-[11px] font-semibold">Mutasi / Hapus</span>
-                    </Button>
+                    {canEditStudents && (
+                      <>
+                        <Button variant="ghost" size="sm" onClick={() => openEditModal(student)} title="Ubah Data Siswa">
+                          <Edit className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-400" />
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          onClick={() => openMutationModal(student)} 
+                          title="Mutasi Keluar (Pindah Sekolah) / Hapus Siswa"
+                          className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                        >
+                          <UserMinus className="w-3.5 h-3.5 mr-1" />
+                          <span className="text-[11px] font-semibold">Mutasi / Hapus</span>
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
               );
@@ -591,16 +608,18 @@ export default function StudentsFeatureView() {
             <User className="w-10 h-10 text-slate-300 dark:text-zinc-600 mx-auto mb-3" />
             <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100">Belum Ada Data Siswa</h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1 mb-4">
-              Tidak ditemukan data siswa untuk kelas {activeKelas}. Tambahkan siswa secara manual atau gunakan tombol <strong>Impor Siswa</strong> via Excel.
+              Tidak ditemukan data siswa untuk kelas {activeKelas}.
             </p>
-            <div className="flex justify-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(true)}>
-                <Upload className="w-4 h-4 mr-1.5" /> Impor Excel
-              </Button>
-              <Button variant="primary" size="sm" onClick={openAddModal}>
-                <UserPlus className="w-4 h-4 mr-1.5" /> Tambah Siswa Baru
-              </Button>
-            </div>
+            {canEditStudents && (
+              <div className="flex justify-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => setIsImportModalOpen(true)}>
+                  <Upload className="w-4 h-4 mr-1.5" /> Impor Excel
+                </Button>
+                <Button variant="primary" size="sm" onClick={openAddModal}>
+                  <UserPlus className="w-4 h-4 mr-1.5" /> Tambah Siswa Baru
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>

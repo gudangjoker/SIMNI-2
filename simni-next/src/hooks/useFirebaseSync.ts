@@ -92,6 +92,7 @@ function applyCollectionData(
 export function useFirebaseSync() {
   const activeKelas = useAppStore((state) => state.activeKelas);
   const academicYear = useAppStore((state) => state.academicYear);
+  const currentUser = useAppStore((state) => state.currentUser);
   const setCollection = useAppStore((state) => state.setCollection);
 
   const setHealth = useSyncStore((state) => state.setHealth);
@@ -100,14 +101,31 @@ export function useFirebaseSync() {
   const setErrorMessage = useSyncStore((state) => state.setErrorMessage);
 
   const isMountedRef = useRef(true);
+  const userRole = currentUser?.role;
 
   useEffect(() => {
     isMountedRef.current = true;
 
-
+    // Filter nodes based on role permissions to prevent PERMISSION_DENIED on restricted nodes (e.g., Catatan, LPS)
+    const allowedNodes = NODES.filter(({ key }) => {
+      if (userRole === 'guru_mapel') {
+        return key !== 'catatan' && key !== 'lpsTemplates' && key !== 'lpsReports';
+      }
+      if (userRole === 'operator') {
+        return (
+          key !== 'catatan' &&
+          key !== 'lpsTemplates' &&
+          key !== 'lpsReports' &&
+          key !== 'mapelTP' &&
+          key !== 'nilaiTP' &&
+          key !== 'jurnal'
+        );
+      }
+      return true;
+    });
 
     // 1. FAST LOCAL HYDRATION VIA INDEXEDDB (0 network egress, instant render)
-    NODES.forEach(async ({ key, logical }) => {
+    allowedNodes.forEach(async ({ key, logical }) => {
       const cacheKey = `${academicYear}_${activeKelas}_${logical}`;
       try {
         const cachedData = await loadOfflineSnapshot<Record<string, unknown>>(cacheKey);
@@ -135,7 +153,7 @@ export function useFirebaseSync() {
     let loadedCount = 0;
 
     // 3. TARGETED / STALE-WHILE-REVALIDATE LISTENING (Preserves Free Tier Quota)
-    NODES.forEach(({ key, logical, isHeavyOrInfrequent }) => {
+    allowedNodes.forEach(({ key, logical, isHeavyOrInfrequent }) => {
       try {
         const physical = resolveDatabasePath(logical, activeKelas, academicYear);
         const nodeRef = ref(database, physical);
@@ -153,7 +171,7 @@ export function useFirebaseSync() {
 
               loadedCount++;
               setLastSyncedAt(new Date().toISOString());
-              if (loadedCount >= NODES.length) setHealth('ready');
+              if (loadedCount >= allowedNodes.length) setHealth('ready');
             })
             .catch((err: unknown) => {
               console.warn(`[Sync] One-time fetch fallback on [${key}]:`, err);
@@ -181,7 +199,7 @@ export function useFirebaseSync() {
 
               loadedCount++;
               setLastSyncedAt(new Date().toISOString());
-              if (loadedCount >= NODES.length) setHealth('ready');
+              if (loadedCount >= allowedNodes.length) setHealth('ready');
             },
             (error) => {
               console.warn(`[Sync] Listener error on [${key}]:`, error);
@@ -208,5 +226,5 @@ export function useFirebaseSync() {
       isMountedRef.current = false;
       unsubs.forEach((u) => u());
     };
-  }, [activeKelas, academicYear, setCollection, setHealth, setIsConnected, setLastSyncedAt, setErrorMessage]);
+  }, [activeKelas, academicYear, userRole, setCollection, setHealth, setIsConnected, setLastSyncedAt, setErrorMessage]);
 }

@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { CABANG_SENI_OPTIONS } from '@/lib/constants/subjects';
-import { ClassId, SpecialistSubject } from '@/types/auth';
+import { ClassId, SpecialistSubject, SpecialistGradeLevel } from '@/types/auth';
 import { SPECIALIST_SUBJECTS } from '@/lib/auth/access-policy';
 
 const CLASSES: ClassId[] = ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B', '5A', '5B', '6A', '6B'];
@@ -121,14 +121,21 @@ export default function AccountsFeatureView() {
 
   const handleClassAssignmentChange = (uid: string, newClass: ClassId) => {
     const target = accounts.find((a) => a.uid === uid);
-    updateUserAssignment(uid, newClass, target?.subject);
+    updateUserAssignment(uid, newClass, target?.subject, target?.assignedGradeLevel);
     toast(`Penempatan ${target?.name || 'Guru'} berhasil diubah ke Kelas ${newClass}.`, 'success');
   };
 
   const handleSubjectAssignmentChange = (uid: string, newSubj: SpecialistSubject) => {
     const target = accounts.find((a) => a.uid === uid);
-    updateUserAssignment(uid, target?.assignedClass || '1A', newSubj);
+    updateUserAssignment(uid, target?.assignedClass || '1A', newSubj, target?.assignedGradeLevel);
     toast(`Mata pelajaran ${target?.name || 'Guru'} berhasil disetel ke ${newSubj}.`, 'success');
+  };
+
+  const handleGradeLevelAssignmentChange = (uid: string, newGradeLevel: SpecialistGradeLevel) => {
+    const target = accounts.find((a) => a.uid === uid);
+    const defaultClass: ClassId = newGradeLevel === '4-6' ? '4A' : '1A';
+    updateUserAssignment(uid, defaultClass, target?.subject || 'PJOK', newGradeLevel);
+    toast(`Jenjang tugas ${target?.name || 'Guru'} berhasil disetel ke Kelas ${newGradeLevel}.`, 'success');
   };
 
   const handleApplyNewAcademicYear = () => {
@@ -154,10 +161,10 @@ export default function AccountsFeatureView() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-zinc-100 tracking-tight">
-              Konsol Kelola Akun Pendidik & Penempatan Kelas (Superuser)
+              Konsol Kelola Akun Pendidik & Penempatan Kelas ({currentUser?.role === 'operator' ? 'Operator TU' : 'Superuser'})
             </h1>
             <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-              Otoritas penuh penempatan rombel guru, pembagian tugas tahun ajaran, dan audit akun sekolah.
+              Otoritas penempatan rombel guru, pembagian tugas tahun ajaran, dan audit akun sekolah.
             </p>
           </div>
 
@@ -192,13 +199,15 @@ export default function AccountsFeatureView() {
               <KeyRound className="w-4 h-4 mr-1.5" /> Buat Token QR
             </Button>
 
-            <button
-              onClick={handleResetDefaults}
-              className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
-              title="Reset Formasi Penempatan ke Default"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
+            {currentUser?.role === 'superuser' && (
+              <button
+                onClick={handleResetDefaults}
+                className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                title="Reset Formasi Penempatan ke Default"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -359,9 +368,15 @@ export default function AccountsFeatureView() {
                                 <option key={sp} value={sp}>Mapel {sp}</option>
                               ))}
                             </select>
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              {acc.assignedGradeLevel ? `(Kelas ${acc.assignedGradeLevel})` : '(Semua Kelas)'}
-                            </span>
+                            <select
+                              value={acc.assignedGradeLevel || 'all'}
+                              onChange={(e) => handleGradeLevelAssignmentChange(acc.uid, e.target.value as SpecialistGradeLevel)}
+                              className="px-2.5 py-1 text-xs font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800 rounded-lg cursor-pointer focus:ring-2 focus:ring-indigo-500 shadow-sm"
+                            >
+                              <option value="1-3">Kelas 1 - 3 (1A-3B)</option>
+                              <option value="4-6">Kelas 4 - 6 (4A-6B)</option>
+                              <option value="all">Semua Kelas (1A-6B)</option>
+                            </select>
                           </div>
                         ) : acc.role === 'kepala_sekolah' ? (
                           <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">

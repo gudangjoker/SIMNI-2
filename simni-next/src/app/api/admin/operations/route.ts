@@ -21,9 +21,10 @@ const AdminOperationSchema = z.discriminatedUnion('action', [
         uid: z.string().min(1).max(64),
         name: z.string().min(1).max(200),
         email: z.string().email().max(150),
-        role: z.enum(['superuser', 'guru_kelas', 'guru_mapel']),
+        role: z.enum(['superuser', 'kepala_sekolah', 'operator', 'guru_kelas', 'guru_mapel']),
         assignedClass: z.string().min(1).max(20),
-        subject: z.string().max(50).optional()
+        subject: z.string().max(50).optional(),
+        assignedGradeLevel: z.enum(['1-3', '4-6', 'all']).optional()
       })
     ).min(1).max(100)
   }),

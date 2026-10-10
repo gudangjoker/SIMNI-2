@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSignedSessionToken, verifySignedSessionToken } from '@/lib/auth/session-token';
 import { getAccountsDAL } from '@/lib/dal/accounts-dal';
-import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
+import { workspaceIdForClass, workspaceIdForSpecialist } from '@/lib/auth/workspace-registry';
 import { toSafeUserDTO } from '@/lib/security/dto';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { getFirebaseAdmin } from '@/lib/firebase/admin';
@@ -87,14 +87,21 @@ export async function POST(req: NextRequest) {
       return apiError('Akun dinonaktifkan atau belum disetujui.', undefined, 401);
     }
 
-    const wsId = workspaceIdForClass(matchedUser.assignedClass);
+    const wsId =
+      matchedUser.role === 'guru_mapel' && matchedUser.subject
+        ? workspaceIdForSpecialist(matchedUser.subject, matchedUser.assignedGradeLevel)
+        : matchedUser.role === 'operator'
+        ? 'ws_admin'
+        : workspaceIdForClass(matchedUser.assignedClass);
 
     // Sync custom claims to Firebase Auth for downstream rules verification (Fail Closed)
     try {
       await adminAuth.setCustomUserClaims(matchedUser.uid, {
         role: matchedUser.role,
         workspaceId: wsId,
-        assignedClass: matchedUser.assignedClass
+        assignedClass: matchedUser.assignedClass,
+        subject: matchedUser.subject || null,
+        gradeLevel: matchedUser.assignedGradeLevel || null
       });
     } catch (claimErr) {
       return apiError('Gagal menyinkronkan hak akses akun.', claimErr, 503);
