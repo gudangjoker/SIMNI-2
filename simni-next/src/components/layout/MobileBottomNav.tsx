@@ -1,16 +1,16 @@
-﻿'use client';
+'use client';
 
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, Award, BookOpen, Menu } from 'lucide-react';
+import { LayoutDashboard, Users, Award, BookOpen } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 
 interface MobileBottomNavProps {
-  onOpenDrawer: () => void;
+  onOpenDrawer?: () => void;
 }
 
-export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenDrawer }) => {
+export const MobileBottomNav: React.FC<MobileBottomNavProps> = () => {
   const pathname = usePathname();
 
   const navItems = [
@@ -51,18 +51,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenDrawer }
             </Link>
           );
         })}
-
-        {/* Tombol Menu Lengkap (Buka Drawer) */}
-        <button
-          onClick={onOpenDrawer}
-          className="flex flex-col items-center justify-center py-1 px-3 rounded-2xl min-w-[56px] min-h-[44px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 font-medium transition-all"
-          aria-label="Buka Semua Menu"
-        >
-          <div className="p-1 rounded-xl">
-            <Menu className="w-5 h-5" />
-          </div>
-          <span className="text-[10px] tracking-tight mt-0.5">Menu</span>
-        </button>
       </div>
     </nav>
   );

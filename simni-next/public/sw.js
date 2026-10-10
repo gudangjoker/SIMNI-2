@@ -1,4 +1,4 @@
-const CACHE_NAME = 'simni-pro-v3';
+const CACHE_NAME = 'simni-pro-v4';
 const PRECACHE_ASSETS = [
   '/offline',
   '/manifest.json',
