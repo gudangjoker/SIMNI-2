@@ -13,7 +13,8 @@ const PUBLIC_EXEMPT_PATHS = [
   '/manifest.json',
   '/sw.js',
   '/icon.png',
-  '/simni-logo.png'
+  '/simni-logo.png',
+  '/.well-known'
 ];
 
 /**

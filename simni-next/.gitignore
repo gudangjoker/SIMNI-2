@@ -45,3 +45,12 @@ service-account*.json
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# android twa & signing keys
+*.keystore
+*.jks
+/twa-android/
+/*.apk
+/*.aab
+/*.idsig
+
