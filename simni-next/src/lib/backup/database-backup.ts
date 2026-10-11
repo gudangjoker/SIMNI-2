@@ -129,6 +129,7 @@ export function convertLegacyPwaBackupToClassBackup(
     if (!/^\d{10}$/.test(nisn)) continue;
     const namaLengkap = String(s['Nama Lengkap'] || s.nama || '').trim();
     const panggilan = String(s['Nama Panggilan'] || s.Panggilan || '').trim();
+    const kelompok = String(s.Kelompok || s.kelompok || '').trim();
     const rawFoto = String(s['Foto URL'] || s.foto || '').trim();
     const isDummyDriveFoto = rawFoto.includes('1m6oV00t1p9F5kM2G_hW4sY6rJ7c8X9xZ');
 
@@ -138,6 +139,7 @@ export function convertLegacyPwaBackupToClassBackup(
       'Nama Lengkap': namaLengkap,
       ...(panggilan ? { Panggilan: panggilan } : {}),
       Kelas: targetClassId,
+      ...(kelompok ? { Kelompok: kelompok } : {}),
       ...(rawFoto && !isDummyDriveFoto ? { foto: rawFoto } : {}),
       status: 'aktif'
     };
@@ -181,21 +183,33 @@ export function convertLegacyPwaBackupToClassBackup(
     if (!val || typeof val !== 'object') continue;
     const tp = val as Record<string, unknown>;
     const kodeTp = String(tp.kode_tp || oldKey).trim();
-    const tpId = kodeTp.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const rawIdMapel = String(tp.ID_mapel || '').trim();
+    // Jika ID_mapel unik (bukan 'MAP-001' bersama), gunakan ID_mapel asli atau kode_tp yang dinormalisasi
+    const tpId =
+      rawIdMapel && !/^MAP-\d+$/i.test(rawIdMapel)
+        ? rawIdMapel.replace(/[^a-zA-Z0-9_-]/g, '_')
+        : kodeTp.replace(/[^a-zA-Z0-9_-]/g, '_');
     const mapel = String(tp.mapel || 'Matematika').trim();
     const semester: '1' | '2' = String(tp.semester || '1') === '2' ? '2' : '1';
     const deskripsi = String(tp.deskripsi || tp.deskripsi_tp || kodeTp).trim();
+    const bab =
+      typeof tp.bab === 'string' && tp.bab
+        ? tp.bab
+        : typeof tp.chapterNumber === 'number'
+        ? `Bab ${tp.chapterNumber}`
+        : 'Bab 1';
 
     mapelTP[tpId] = {
       ID_mapel: tpId,
       kode_tp: kodeTp,
       mapel,
-      bab: typeof tp.bab === 'string' && tp.bab ? tp.bab : 'Bab 1',
+      bab,
       semester,
       deskripsi
     };
     kodeTpToId[kodeTp.toLowerCase()] = { tpId, mapel };
     kodeTpToId[tpId.toLowerCase()] = { tpId, mapel };
+    kodeTpToId[oldKey.toLowerCase()] = { tpId, mapel };
   }
 
   // 5. Nilai_TP
@@ -206,7 +220,8 @@ export function convertLegacyPwaBackupToClassBackup(
     const nisn = String(g.NISN || '').trim();
     if (!/^\d{10}$/.test(nisn)) continue;
 
-    const rawKode = String(g.learningObjectiveId || g.Deskripsi_TP || '').trim();
+    const rawKode = String(g.learningObjectiveId || g.Deskripsi_TP || g.kode_tp || '').trim();
+    if (!rawKode) continue;
     const matchedTp =
       kodeTpToId[rawKode.toLowerCase()] ||
       kodeTpToId[rawKode.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase()];
@@ -231,7 +246,50 @@ export function convertLegacyPwaBackupToClassBackup(
     };
   }
 
-  // 6. Catatan
+  // 6. Jurnal
+  const jurnal: Record<string, JournalEntry> = {};
+  for (const [, val] of Object.entries(db.Jurnal || {})) {
+    if (!val || typeof val !== 'object') continue;
+    const j = val as Record<string, unknown>;
+    const tanggal = normalizeDateWIB(j.Tanggal || j.tanggal);
+    const jamKe = String(j.Jam_Ke ?? j.jam_ke ?? '1').trim();
+    const mapel = String(j.Mapel || j.mapel || '').trim();
+    const materi = String(j.Materi || j.materi || '').trim();
+    const keterangan = String(j.Keterangan || j.keterangan || '').trim();
+    if (!tanggal || !mapel || !materi) continue;
+
+    const jId = `JRN_${tanggal}_${jamKe}_${targetClassId}`;
+    jurnal[jId] = {
+      Tanggal: tanggal,
+      Jam_Ke: jamKe,
+      Mapel: mapel,
+      Materi: materi,
+      Keterangan: keterangan,
+      Kelas: targetClassId
+    };
+  }
+
+  // 7. Jadwal
+  const jadwal: Record<string, ScheduleSlot> = {};
+  const validDays: ScheduleSlot['Hari'][] = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
+  for (const [, val] of Object.entries(db.Jadwal || {})) {
+    if (!val || typeof val !== 'object') continue;
+    const s = val as Record<string, unknown>;
+    const hari = String(s.Hari || s.hari || '').trim() as ScheduleSlot['Hari'];
+    if (!validDays.includes(hari)) continue;
+    const jamKe = String(s.Jam_Ke ?? s.jam_ke ?? '').trim();
+    const mapel = String(s.Mapel || s.mapel || '').trim();
+    if (!jamKe || !mapel) continue;
+
+    jadwal[`${targetClassId}_${hari}_${jamKe}`] = {
+      Hari: hari,
+      Jam_Ke: jamKe,
+      Mapel: mapel,
+      Kelas: targetClassId
+    };
+  }
+
+  // 8. Catatan
   const catatan: Record<string, Note> = {};
   for (const [, val] of Object.entries(db.Catatan || {})) {
     if (!val || typeof val !== 'object') continue;
@@ -255,7 +313,7 @@ export function convertLegacyPwaBackupToClassBackup(
     };
   }
 
-  // 7. Dokumen
+  // 9. Dokumen
   const dokumen: Record<string, DocumentAsset> = {};
   const validDocCategories: DocumentAsset['Kategori'][] = [
     'Modul Ajar',
@@ -301,15 +359,16 @@ export function convertLegacyPwaBackupToClassBackup(
       presensi,
       mapelTP,
       nilaiTP,
-      jurnal: {},
+      jurnal,
       catatan,
+      jadwal,
       dokumen
     },
     summary: {
       totalSiswa: Object.keys(students).length,
       totalPresensi: Object.keys(presensi).length,
       totalNilai: Object.keys(nilaiTP).length,
-      totalJurnal: 0,
+      totalJurnal: Object.keys(jurnal).length,
       totalCatatan: Object.keys(catatan).length,
       totalDokumen: Object.keys(dokumen).length
     }
@@ -338,8 +397,14 @@ function adaptClassBackupToTargetClass(
   }
 
   const jurnal: Record<string, JournalEntry> = {};
-  for (const [k, j] of Object.entries(payload.data.jurnal || {})) {
-    jurnal[k] = { ...j, Kelas: targetClassId };
+  for (const [, j] of Object.entries(payload.data.jurnal || {})) {
+    const jId = `JRN_${j.Tanggal}_${j.Jam_Ke}_${targetClassId}`;
+    jurnal[jId] = { ...j, Kelas: targetClassId };
+  }
+
+  const jadwal: Record<string, ScheduleSlot> = {};
+  for (const [, s] of Object.entries(payload.data.jadwal || {})) {
+    jadwal[`${targetClassId}_${s.Hari}_${s.Jam_Ke}`] = { ...s, Kelas: targetClassId };
   }
 
   const catatan: Record<string, Note> = {};
@@ -356,6 +421,7 @@ function adaptClassBackupToTargetClass(
       presensi,
       nilaiTP,
       jurnal,
+      jadwal,
       catatan
     }
   };
@@ -489,6 +555,10 @@ export function restoreClassBackupToSystem(
     ? payload.data.jurnal || {}
     : { ...store.jurnal, ...(payload.data.jurnal || {}) };
 
+  const nextJadwal = mode === 'overwrite'
+    ? payload.data.jadwal || store.jadwal || {}
+    : { ...(store.jadwal || {}), ...(payload.data.jadwal || {}) };
+
   const nextCatatan = mode === 'overwrite'
     ? payload.data.catatan || {}
     : { ...store.catatan, ...(payload.data.catatan || {}) };
@@ -503,6 +573,9 @@ export function restoreClassBackupToSystem(
   store.setCollection('mapelTP', nextMapelTP);
   store.setCollection('nilaiTP', nextNilaiTP);
   store.setCollection('jurnal', nextJurnal);
+  if (payload.data.jadwal) {
+    store.setCollection('jadwal', nextJadwal);
+  }
   store.setCollection('catatan', nextCatatan);
   if (payload.data.dokumen) {
     store.setCollection('dokumen', nextDokumen);
@@ -536,6 +609,9 @@ export function restoreClassBackupToSystem(
     void saveOfflineSnapshot(`${year}_${classId}_Mapel_TP`, nextMapelTP);
     void saveOfflineSnapshot(`${year}_${classId}_Nilai_TP`, nextNilaiTP);
     void saveOfflineSnapshot(`${year}_${classId}_Jurnal`, nextJurnal);
+    if (payload.data.jadwal) {
+      void saveOfflineSnapshot(`${year}_${classId}_Jadwal`, nextJadwal);
+    }
     void saveOfflineSnapshot(`${year}_${classId}_Catatan`, nextCatatan);
     if (payload.data.dokumen) {
       void saveOfflineSnapshot(`${year}_${classId}_Dokumen`, nextDokumen);
