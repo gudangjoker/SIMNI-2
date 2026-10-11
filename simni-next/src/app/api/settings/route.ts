@@ -6,10 +6,10 @@ import { ClassIdSchema, AcademicYearParamSchema } from '@/lib/validations/common
 import { requireAuth, _clearAccountsCacheForTesting } from '@/lib/auth/server-session';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { toSafeSchoolSettingsDTO } from '@/lib/security/dto';
-import { DalError } from '@/lib/dal/core';
+import { DalError, dalSet, dalUpdate } from '@/lib/dal/core';
 import { withIdempotency } from '@/lib/security/idempotency';
 import { canReadClass, canWriteClass } from '@/lib/auth/access-policy';
-import { checkContentLength, MAX_JSON_BODY_BYTES } from '@/lib/security/request-size';
+import { checkContentLength, MAX_BATCH_GRADES_BYTES } from '@/lib/security/request-size';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const sizeError = checkContentLength(request, MAX_JSON_BODY_BYTES);
+  const sizeError = checkContentLength(request, MAX_BATCH_GRADES_BYTES);
   if (sizeError) return sizeError;
 
   const auth = await requireAuth(request, ['superuser', 'operator', 'guru_kelas']);
@@ -62,6 +62,69 @@ export async function POST(request: NextRequest) {
   return await withIdempotency(request, auth.session?.uid || 'system', async () => {
     try {
       const body = await request.json();
+
+      if (body && body.action === 'restore_class_backup') {
+        const classIdParsed = ClassIdSchema.safeParse(body.classId || body.payload?.classId);
+        const yearParsed = AcademicYearParamSchema.safeParse(
+          body.academicYear || body.payload?.academicYear || '2026-2027'
+        );
+        if (!classIdParsed.success || !yearParsed.success || !body.payload?.data) {
+          return apiError('Parameter pemulihan cadangan kelas tidak valid.', undefined, 400);
+        }
+
+        const classId = classIdParsed.data;
+        const academicYear = yearParsed.data;
+        const mode: 'overwrite' | 'merge' = body.mode === 'merge' ? 'merge' : 'overwrite';
+        const data = body.payload.data as Record<string, unknown>;
+
+        if (!canWriteClass(auth.session, classId, { category: 'settings' })) {
+          return apiError('Akses ditolak: Anda tidak berwenang memulihkan cadangan kelas ini.', undefined, 403);
+        }
+
+        if (mode === 'overwrite') {
+          await Promise.all([
+            dalSet('Siswa', data.students || {}, classId, academicYear),
+            dalSet('Presensi', data.presensi || {}, classId, academicYear),
+            dalSet('Mapel_TP', data.mapelTP || {}, classId, academicYear),
+            dalSet('Nilai_TP', data.nilaiTP || {}, classId, academicYear),
+            dalSet('Jurnal', data.jurnal || {}, classId, academicYear),
+            dalSet('Catatan', data.catatan || {}, classId, academicYear),
+            data.dokumen ? dalSet('Dokumen', data.dokumen, classId, academicYear) : Promise.resolve(true),
+            data.jadwal ? dalSet('Jadwal', data.jadwal, classId, academicYear) : Promise.resolve(true)
+          ]);
+        } else {
+          const logicalUpdates: Record<string, unknown> = {};
+          const addCollectionUpdates = (logicalPrefix: string, obj: unknown) => {
+            if (obj && typeof obj === 'object') {
+              for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+                logicalUpdates[`${logicalPrefix}/${k}`] = v;
+              }
+            }
+          };
+          addCollectionUpdates('Siswa', data.students);
+          addCollectionUpdates('Presensi', data.presensi);
+          addCollectionUpdates('Mapel_TP', data.mapelTP);
+          addCollectionUpdates('Nilai_TP', data.nilaiTP);
+          addCollectionUpdates('Jurnal', data.jurnal);
+          addCollectionUpdates('Catatan', data.catatan);
+          addCollectionUpdates('Dokumen', data.dokumen);
+          addCollectionUpdates('Jadwal', data.jadwal);
+
+          if (Object.keys(logicalUpdates).length > 0) {
+            await dalUpdate(logicalUpdates, classId, academicYear);
+          }
+        }
+
+        if (data.pengaturan && typeof data.pengaturan === 'object') {
+          const settingsParsed = SchoolSettingsSchema.safeParse(data.pengaturan);
+          if (settingsParsed.success) {
+            await saveSchoolSettingsDAL(settingsParsed.data, classId, academicYear);
+          }
+        }
+
+        return apiSuccess({ restored: true, classId, academicYear });
+      }
+
       const payloadSchema = z.object({
         settings: SchoolSettingsSchema,
         classId: ClassIdSchema,
