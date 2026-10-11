@@ -675,9 +675,9 @@ export default function SettingsFeatureView() {
                 </h3>
                 <div className="flex items-center gap-3 pt-1">
                   <img
-                    src="/simni-logo.png"
+                    src="/simni-logo.png?v=2"
                     alt="SIMNI PRO"
-                    className="w-10 h-10 rounded-xl object-contain bg-slate-50 dark:bg-zinc-800 p-1 border border-slate-200 dark:border-zinc-700"
+                    className="w-10 h-10 rounded-xl object-cover shadow-xs shrink-0"
                   />
                   <div>
                     <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">{APP_BUILD_INFO.buildString}</p>

@@ -61,9 +61,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
         <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-zinc-800">
           <div className="flex items-center gap-3">
             <img
-              src="/simni-logo.png"
+              src="/simni-logo.png?v=2"
               alt="SIMNI PRO"
-              className="w-9 h-9 rounded-xl object-contain shadow-md bg-white dark:bg-zinc-900 p-1 border border-slate-100 dark:border-zinc-800"
+              className="w-9 h-9 rounded-xl object-cover shadow-md shrink-0"
             />
             <div>
               <div className="flex items-center gap-1.5">

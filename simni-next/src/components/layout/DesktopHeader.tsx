@@ -62,9 +62,9 @@ export const DesktopHeader: React.FC<{ onOpenDrawer: () => void }> = ({ onOpenDr
 
         <div className="flex items-center gap-3">
           <img
-            src="/simni-logo.png"
+            src="/simni-logo.png?v=2"
             alt="SIMNI PRO"
-            className="w-8 h-8 rounded-lg object-contain shadow-sm bg-white dark:bg-zinc-900 p-0.5 border border-slate-200/80 dark:border-zinc-800"
+            className="w-8 h-8 rounded-lg object-cover shadow-sm shrink-0"
           />
           <div>
             <div className="flex items-center gap-1.5">

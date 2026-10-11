@@ -44,9 +44,9 @@ export const MobileHeader: React.FC<{ onOpenDrawer: () => void }> = ({ onOpenDra
 
         <div className="flex items-center gap-1.5">
           <img
-            src="/simni-logo.png"
+            src="/simni-logo.png?v=2"
             alt="SIMNI PRO"
-            className="w-6 h-6 rounded-md object-contain bg-white dark:bg-zinc-900 shadow-xs"
+            className="w-6 h-6 rounded-md object-cover shadow-xs shrink-0"
           />
           <span className="text-xs font-black text-slate-900 dark:text-zinc-100 tracking-tight">SIMNI</span>
         </div>

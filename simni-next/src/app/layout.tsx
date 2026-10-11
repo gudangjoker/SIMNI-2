@@ -6,9 +6,9 @@ export const metadata: Metadata = {
   title: 'SIMNI PRO - Administrasi Kelas Digital',
   description: 'PWA Administrasi Kelas, Presensi, Nilai, Jurnal, dan Evaluasi Kurikulum Merdeka Offline-First.',
   icons: {
-    icon: '/icon.png',
-    shortcut: '/favicon.ico',
-    apple: '/icon.png',
+    icon: '/icon.png?v=2',
+    shortcut: '/favicon.ico?v=2',
+    apple: '/apple-touch-icon.png?v=2',
   },
   manifest: '/manifest.json'
 };

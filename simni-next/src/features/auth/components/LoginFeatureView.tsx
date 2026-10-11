@@ -197,9 +197,9 @@ export default function LoginFeatureView() {
           <div>
             <div className="flex items-center gap-3 mb-6">
               <img
-                src="/simni-logo.png"
+                src="/simni-logo.png?v=2"
                 alt="SIMNI PRO"
-                className="w-12 h-12 rounded-2xl object-contain shadow-lg shadow-indigo-600/30 bg-white dark:bg-zinc-900 p-1 border border-slate-200/40 dark:border-zinc-800"
+                className="w-12 h-12 rounded-2xl object-cover shadow-lg shadow-indigo-600/30 shrink-0"
               />
               <div>
                 <div className="flex items-center gap-1.5">

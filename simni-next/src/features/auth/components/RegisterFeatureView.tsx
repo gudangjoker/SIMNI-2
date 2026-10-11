@@ -198,9 +198,9 @@ export default function RegisterFeatureView() {
         {/* Brand Header */}
         <div className="flex items-center gap-3 mb-6">
           <img
-            src="/simni-logo.png"
+            src="/simni-logo.png?v=2"
             alt="SIMNI PRO"
-            className="w-10 h-10 rounded-xl object-contain shadow-md bg-white dark:bg-zinc-900 p-0.5 border border-slate-200/40 dark:border-zinc-800"
+            className="w-10 h-10 rounded-xl object-cover shadow-md shrink-0"
           />
           <div>
             <div className="flex items-center gap-1.5">
