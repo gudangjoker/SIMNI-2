@@ -46,10 +46,11 @@ service-account*.json
 *.tsbuildinfo
 next-env.d.ts
 
-# android twa & signing keys
-*.keystore
-*.jks
-/twa-android/
+# android twa build outputs & local config
+/twa-android/.gradle/
+/twa-android/build/
+/twa-android/app/build/
+/twa-android/local.properties
 /*.apk
 /*.aab
 /*.idsig

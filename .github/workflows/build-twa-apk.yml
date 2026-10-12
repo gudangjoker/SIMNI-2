@@ -1,0 +1,83 @@
+name: Build SIMNI PRO Android APK (TWA)
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "simni-next/twa-android/**"
+      - "simni-next/public/icons/**"
+      - "simni-next/public/manifest.json"
+      - ".github/workflows/build-twa-apk.yml"
+  workflow_dispatch:
+    inputs:
+      release_note:
+        description: "Catatan build / rilis (opsional)"
+        required: false
+        default: "Build otomatis APK SIMNI PRO dari GitHub Actions"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Signed Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+          cache: "gradle"
+
+      - name: Make gradlew executable
+        working-directory: simni-next/twa-android
+        run: chmod +x ./gradlew
+
+      - name: Build Signed Release APK
+        working-directory: simni-next/twa-android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'simni2026!' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'simni-key' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'simni2026!' }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare APK Output
+        run: |
+          cp simni-next/twa-android/app/build/outputs/apk/release/app-release.apk SIMNI-PRO-v2.0.1.apk
+          cp simni-next/twa-android/app/build/outputs/apk/release/app-release.apk SIMNI-PRO-latest.apk
+          ls -lh SIMNI-PRO-*.apk
+
+      - name: Upload APK to GitHub Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SIMNI-PRO-Android-APK
+          path: |
+            SIMNI-PRO-v2.0.1.apk
+            SIMNI-PRO-latest.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish / Update Latest APK on GitHub Releases
+        uses: softprops/action-gh-release@v2
+        continue-on-error: true
+        with:
+          tag_name: apk-latest
+          name: "SIMNI PRO Android APK (Latest Build)"
+          body: |
+            Build otomatis **SIMNI PRO Android (TWA)** dari commit `${{ github.sha }}`.
+            ${{ github.event.inputs.release_note }}
+
+            ### File unduhan:
+            - `SIMNI-PRO-v2.0.1.apk` (Signed Release APK)
+            - `SIMNI-PRO-latest.apk`
+          prerelease: false
+          files: |
+            SIMNI-PRO-v2.0.1.apk
+            SIMNI-PRO-latest.apk
+          env:
+            GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
