@@ -35,8 +35,10 @@ jobs:
           node-version: "20"
           cache: "npm"
 
-      - name: Install Root Capacitor Dependencies
-        run: npm ci
+      - name: Install Root Capacitor Dependencies & Sync Android Assets
+        run: |
+          npm ci
+          npx cap sync android
 
       - name: Setup Java JDK 21 (supports both Capacitor & TWA Gradle builds)
         uses: actions/setup-java@v4
