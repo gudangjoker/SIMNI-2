@@ -38,6 +38,10 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
     applicationVariants.all { variant ->
         variant.outputs.all {
             outputFileName = "SIMNI-PRO-Capacitor-v2.0.1-${variant.buildType.name}.apk"

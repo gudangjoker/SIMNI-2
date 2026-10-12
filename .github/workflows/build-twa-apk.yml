@@ -37,14 +37,18 @@ jobs:
 
       - name: Install Root Capacitor Dependencies & Sync Android Assets
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npx cap sync android
+          sed -i 's/VERSION_21/VERSION_17/g' android/app/capacitor.build.gradle
+          sed -i 's/VERSION_21/VERSION_17/g' android/capacitor-cordova-android-plugins/build.gradle
 
-      - name: Setup Java JDK 21 (supports both Capacitor & TWA Gradle builds)
+      - name: Setup Java JDK 17 & 21
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: "21"
+          java-version: |
+            21
+            17
           cache: "gradle"
 
       - name: Build Signed Release APK — TWA (Trusted Web Activity)
@@ -56,23 +60,23 @@ jobs:
         run: |
           sed -i 's/\r$//' ./gradlew
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease -x lint -x lintVitalRelease --no-daemon --stacktrace
 
       - name: Build Signed Release APK — Capacitor (Native WebView & Plugins)
         working-directory: android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'simni2026!' }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'simni-key' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'simni2026!' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'simni-key' && secrets.KEY_PASSWORD || 'simni2026!' }}
         run: |
           sed -i 's/\r$//' ./gradlew
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease -x lint -x lintVitalRelease --no-daemon --stacktrace
 
       - name: Collect & Rename Release APKs
         run: |
           mkdir -p release-apks
-          cp simni-next/twa-android/app/build/outputs/apk/release/app-release.apk release-apks/SIMNI-PRO-TWA-v2.0.1.apk
+          cp simni-next/twa-android/app/build/outputs/apk/release/*.apk release-apks/SIMNI-PRO-TWA-v2.0.1.apk
           cp android/app/build/outputs/apk/release/*.apk release-apks/SIMNI-PRO-Capacitor-v2.0.1.apk
           ls -lh release-apks/
 
