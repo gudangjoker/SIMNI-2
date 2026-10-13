@@ -31,11 +31,7 @@ jobs:
       - name: Install Dependencies & Sync Capacitor Android
         run: |
           npm ci --ignore-scripts
-          [ -f node_modules/@capacitor/filesystem/android/build.gradle ] && sed -i 's/jvmToolchain(17)/jvmToolchain(21)/g' node_modules/@capacitor/filesystem/android/build.gradle || true
-          [ -f node_modules/@capacitor/filesystem/android/build.gradle ] && sed -i 's/VERSION_17/VERSION_21/g' node_modules/@capacitor/filesystem/android/build.gradle || true
           npx cap sync android
-          [ -f node_modules/@capacitor/filesystem/android/build.gradle ] && sed -i 's/jvmToolchain(17)/jvmToolchain(21)/g' node_modules/@capacitor/filesystem/android/build.gradle || true
-          [ -f node_modules/@capacitor/filesystem/android/build.gradle ] && sed -i 's/VERSION_17/VERSION_21/g' node_modules/@capacitor/filesystem/android/build.gradle || true
 
       - name: Setup Java JDK 21 (Native Capacitor 8 Default)
         uses: actions/setup-java@v5
