@@ -1,0 +1,593 @@
+<template data-simni-view="gadm">
+  <section id="view-gadm" class="view-section hidden" hidden data-requires-feature="gadm" aria-labelledby="gadm-page-title">
+  <div id="gadm-root" class="gadm-app" data-gadm-mode="quick" data-gadm-pane="form" aria-busy="false">
+    <header class="gadm-appbar">
+      <div class="gadm-branding">
+        <div class="gadm-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 5.6A2.6 2.6 0 0 1 6.6 3H17a3 3 0 0 1 3 3v12.4A2.6 2.6 0 0 1 17.4 21H7a3 3 0 0 1-3-3V5.6Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+        </div>
+        <div>
+          <div class="gadm-brand-title">GADM</div>
+          <div class="gadm-brand-subtitle">Generator Administrasi Pembelajaran Mendalam</div>
+        </div>
+      </div>
+      <div class="gadm-appbar-meta">
+        <span class="gadm-offline-badge"><span class="gadm-offline-dot"></span>100% Offline</span>
+        <span id="gadm-status" class="gadm-status" aria-live="polite">Memuat Teacher Intelligence…</span>
+      </div>
+    </header>
+
+    <nav class="gadm-mobile-switcher" aria-label="Tampilan mobile">
+      <button type="button" class="gadm-is-active" data-gadm-pane-value="form">✎ Form</button>
+      <button type="button" data-gadm-pane-value="preview">▣ Hasil</button>
+    </nav>
+
+    <!-- LAYER PALING AWAL: PEMILIHAN OPSI ADMINISTRASI GURU -->
+    <div id="gadm-selector-modal" class="gadm-selector-modal" role="dialog" aria-modal="true" aria-labelledby="gadm-selector-title">
+      <div class="gadm-selector-overlay"></div>
+      <div class="gadm-selector-dialog">
+        <button id="gadm-selector-close" type="button" class="gadm-selector-close-btn" aria-label="Tutup Pilihan">✕</button>
+        <div class="gadm-selector-header">
+          <div class="gadm-selector-badge">
+            <span class="gadm-selector-dot"></span>
+            SIMNI · Kurikulum Merdeka 2026
+          </div>
+          <h2 id="gadm-selector-title">Administrasi Apa yang Ingin Anda Buat?</h2>
+          <p id="gadm-selector-subtitle">Pilih salah satu dari 4 opsi administrasi di bawah ini. Formulir akan otomatis disesuaikan agar praktis dan tidak membebani guru.</p>
+        </div>
+
+        <div class="gadm-entry-grid" role="radiogroup" aria-label="Pilih opsi administrasi">
+          <!-- Opsi 1: Modul Ajar -->
+          <div class="gadm-entry-card gadm-is-selected" tabindex="0" role="radio" aria-checked="true" data-gadm-choice="modulAjar" data-gadm-document="modulAjar">
+            <div class="gadm-entry-card-top">
+              <span class="gadm-entry-pill gadm-pill-primary">Deep Learning</span>
+              <span class="gadm-entry-check">✓</span>
+            </div>
+            <div class="gadm-entry-card-icon">
+              <svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10M6 10h10M6 14h6"/></svg>
+            </div>
+            <h3>Modul Ajar</h3>
+            <span class="gadm-entry-type">Pembelajaran Mendalam</span>
+            <p>Skenario mengajar berkesadaran, bermakna, dan menggembirakan (Mindful, Meaningful, Joyful). Lengkap dengan CP/TP terverifikasi, alur sintaks model, diferensiasi proses-produk, asesmen formatif/sumatif, dan refleksi.</p>
+          </div>
+
+          <!-- Opsi 2: Prota - Promes - Silabus -->
+          <div class="gadm-entry-card" role="group" aria-label="Administrasi tahunan dan semester" data-gadm-choice="prota">
+            <div class="gadm-entry-card-top">
+              <span class="gadm-entry-pill gadm-pill-accent">Paket Perencanaan</span>
+              <span class="gadm-entry-check">✓</span>
+            </div>
+            <div class="gadm-entry-card-icon">
+              <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h2M14 14h2M8 18h2M14 18h2"/></svg>
+            </div>
+            <h3>Prota · Promes · Silabus</h3>
+            <span class="gadm-entry-type">Program Tahunan & Semester</span>
+            <p>Distribusi alokasi waktu tahunan dan semesteran berbasis kalender pendidikan, minggu efektif, dan beban JP sekolah untuk menyusun pemetaan alur pembelajaran yang rapi dan terukur.</p>
+            <div class="gadm-entry-sub-pills" role="group" aria-label="Pilih dokumen perencanaan">
+              <button type="button" class="gadm-entry-sub-btn gadm-sub-active" data-gadm-choice="prota" data-gadm-document="prota">Prota</button>
+              <button type="button" class="gadm-entry-sub-btn" data-gadm-choice="promes" data-gadm-document="promes">Promes</button>
+              <button type="button" class="gadm-entry-sub-btn" data-gadm-choice="silabus" data-gadm-document="silabus">Silabus</button>
+            </div>
+          </div>
+
+          <!-- Opsi 3: Deskripsi Kokurikuler -->
+          <div class="gadm-entry-card" tabindex="0" role="radio" aria-checked="false" data-gadm-choice="deskripsiKokurikuler" data-gadm-document="deskripsiKokurikuler">
+            <div class="gadm-entry-card-top">
+              <span class="gadm-entry-pill gadm-pill-warning">Penguatan Karakter</span>
+              <span class="gadm-entry-check">✓</span>
+            </div>
+            <div class="gadm-entry-card-icon">
+              <svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </div>
+            <h3>Deskripsi Kokurikuler</h3>
+            <span class="gadm-entry-type">Projek P5 / Kokurikuler</span>
+            <p>Penyusunan narasi ketercapaian Dimensi Profil Pelajar Pancasila berdasarkan bukti perilaku dan karya nyata yang diamati selama aktivitas projek berlangsung di sekolah.</p>
+          </div>
+
+          <!-- Opsi 4: LKPD & Rubrik Penilaian -->
+          <div class="gadm-entry-card" tabindex="0" role="radio" aria-checked="false" data-gadm-choice="lkpdRubrik" data-gadm-document="lkpdRubrik">
+            <div class="gadm-entry-card-top">
+              <span class="gadm-entry-pill gadm-pill-success">Instrumen & Asesmen</span>
+              <span class="gadm-entry-check">✓</span>
+            </div>
+            <div class="gadm-entry-card-icon">
+              <svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
+            </div>
+            <h3>LKPD & Rubrik Penilaian</h3>
+            <span class="gadm-entry-type">Lembar Kerja & Asesmen Otentik</span>
+            <p>Lembar kerja peserta didik yang kontekstual dan menarik dilengkapi rubrik penilaian berkriteria jelas untuk mengukur pemahaman konsep dan keterampilan murid secara objektif.</p>
+          </div>
+        </div>
+
+        <div class="gadm-selector-footer">
+          <div class="gadm-selector-note">
+            <span class="gadm-info-icon">ℹ</span>
+            <span>Identitas sekolah, nama guru, dan kelas aktif disinkronkan otomatis dari SIMNI.</span>
+          </div>
+          <button id="gadm-btn-start-builder" type="button" class="gadm-entry-start-btn">
+            <span>Mulai Buat Administrasi</span>
+            <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <main class="gadm-layout">
+      <aside class="gadm-sidebar" aria-label="Jenis dokumen">
+        <div class="gadm-sidebar-heading">
+          <span class="gadm-eyebrow">Buat administrasi</span>
+          <h1 id="gadm-page-title">Pilih kebutuhan Anda</h1>
+          <p>Mulai dari dokumen yang ingin diselesaikan. GADM akan menampilkan input yang relevan saja.</p>
+        </div>
+
+        <select id="gadm-document-type" class="gadm-visually-hidden" aria-label="Jenis dokumen">
+          <option value="modulAjar">Modul Ajar</option>
+          <option value="prota">Program Tahunan (Prota)</option>
+          <option value="promes">Program Semester (Promes)</option>
+          <option value="silabus">Silabus Operasional</option>
+          <option value="deskripsiKokurikuler">Deskripsi Kokurikuler</option>
+          <option value="lkpdRubrik">LKPD & Rubrik Penilaian</option>
+          <option value="deskripsiERapor">Deskripsi e-Rapor</option>
+        </select>
+
+        <nav class="gadm-doc-nav">
+          <button class="gadm-doc-nav-button gadm-is-active" type="button" data-gadm-document="modulAjar" aria-current="page">
+            <span class="gadm-doc-icon"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z"/><path d="M15 3v4h4M9 11h6M9 15h6"/></svg></span>
+            <span><strong>Modul Ajar</strong><small>Rencana belajar mendalam</small></span>
+          </button>
+          <button class="gadm-doc-nav-button" type="button" data-gadm-document="prota">
+            <span class="gadm-doc-icon"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M13 14h3"/></svg></span>
+            <span><strong>Prota</strong><small>Program tahunan</small></span>
+          </button>
+          <button class="gadm-doc-nav-button" type="button" data-gadm-document="promes">
+            <span class="gadm-doc-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM7 3v5M17 3v5M4 10h16"/><path d="m8 15 2 2 5-5"/></svg></span>
+            <span><strong>Promes</strong><small>Program semester</small></span>
+          </button>
+          <button class="gadm-doc-nav-button" type="button" data-gadm-document="silabus">
+            <span class="gadm-doc-icon"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span>
+            <span><strong>Silabus</strong><small>Peta operasional</small></span>
+          </button>
+          <button class="gadm-doc-nav-button" type="button" data-gadm-document="deskripsiKokurikuler">
+            <span class="gadm-doc-icon"><svg viewBox="0 0 24 24"><path d="M12 3 9.8 8.1 4 9l4.2 4.1-1 5.8 4.8-2.7 4.8 2.7-1-5.8L20 9l-5.8-.9z"/></svg></span>
+            <span><strong>Kokurikuler</strong><small>Deskripsi berbasis bukti</small></span>
+          </button>
+          <button class="gadm-doc-nav-button" type="button" data-gadm-document="lkpdRubrik">
+            <span class="gadm-doc-icon"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg></span>
+            <span><strong>LKPD & Rubrik</strong><small>Lembar kerja & asesmen</small></span>
+          </button>
+        </nav>
+
+        <div class="gadm-sidebar-note">
+          <span class="gadm-note-icon">i</span>
+          <p><strong>Guru tetap memegang keputusan akhir.</strong> GADM merekomendasikan dan memvalidasi, bukan menggantikan pertimbangan profesional Anda.</p>
+        </div>
+      </aside>
+
+      <section class="gadm-builder" aria-label="Konfigurasi dokumen">
+        <div class="gadm-builder-head">
+          <div class="gadm-builder-title-group">
+            <div class="gadm-builder-top-actions">
+              <span class="gadm-eyebrow">Teacher Copilot</span>
+              <button id="gadm-btn-change-doc" type="button" class="gadm-change-doc-btn" title="Pilih kembali dari 4 opsi administrasi">
+                <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd"/></svg>
+                <span>Ganti Pilihan Dokumen</span>
+              </button>
+            </div>
+            <h2 id="gadm-builder-title">Modul Ajar</h2>
+            <p id="gadm-builder-description">Berikan fakta pembelajaran. GADM akan menentukan strategi yang paling masuk akal dan menjelaskan alasannya.</p>
+          </div>
+          <div class="gadm-mode-toggle" role="group" aria-label="Mode pengisian">
+            <button type="button" class="gadm-mode-button gadm-is-active" data-gadm-mode-value="quick" aria-pressed="true">Cepat</button>
+            <button type="button" class="gadm-mode-button" data-gadm-mode-value="advanced" aria-pressed="false">Lanjutan</button>
+          </div>
+        </div>
+
+        <div class="gadm-stepper" aria-label="Tahapan pengisian">
+          <button type="button" class="gadm-step gadm-is-active" data-gadm-step-target="1"><span>1</span><em>Konteks</em></button>
+          <span class="gadm-step-line"></span>
+          <button type="button" class="gadm-step" data-gadm-step-target="2"><span>2</span><em>Pembelajaran</em></button>
+          <span class="gadm-step-line"></span>
+          <button type="button" class="gadm-step" data-gadm-step-target="3"><span>3</span><em>Desain</em></button>
+          <span class="gadm-step-line"></span>
+          <button type="button" class="gadm-step" data-gadm-step-target="4"><span>4</span><em>Finalisasi</em></button>
+        </div>
+
+        <form class="gadm-controls" autocomplete="off">
+          <input id="gadm-seed" type="hidden" value="gadm-teacher-copilot">
+
+          <section class="gadm-step-panel" data-gadm-step-panel="1">
+            <div class="gadm-section-intro">
+              <span class="gadm-section-kicker">Langkah 1</span>
+              <h3>Konteks dasar</h3>
+              <p>Isi data yang benar-benar Anda ketahui. Fase dan keputusan pedagogis akan diturunkan dari konteks ini.</p>
+            </div>
+
+            <div class="gadm-field-grid">
+              <div class="gadm-field gadm-field-span" data-gadm-for="prota promes silabus">
+                <label for="gadm-prota-sub-type">Format Dokumen Perencanaan</label>
+                <select id="gadm-prota-sub-type">
+                  <option value="prota">Program Tahunan (Prota)</option>
+                  <option value="promes">Program Semester (Promes)</option>
+                  <option value="silabus">Silabus Operasional</option>
+                </select>
+                <small>Pilih salah satu format perencanaan pembelajaran yang ingin disusun.</small>
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar silabus prota promes deskripsiKokurikuler lkpdRubrik">
+                <label for="gadm-nama-sekolah">Satuan pendidikan <span class="gadm-optional">opsional</span></label>
+                <input id="gadm-nama-sekolah" placeholder="Contoh: SDIT Bina Muda">
+              </div>
+              <div class="gadm-field" data-gadm-for="modulAjar silabus prota promes deskripsiKokurikuler lkpdRubrik">
+                <label for="gadm-nama-guru">Nama guru <span class="gadm-optional">opsional</span></label>
+                <input id="gadm-nama-guru" placeholder="Nama penyusun / guru">
+              </div>
+              <div class="gadm-field" data-gadm-for="modulAjar silabus prota promes lkpdRubrik">
+                <label for="gadm-kelas-fase">Kelas</label>
+                <select id="gadm-kelas-fase">
+                  <option value="">Pilih kelas</option>
+                  <option value="1">Kelas 1 · Fase A</option><option value="2">Kelas 2 · Fase A</option>
+                  <option value="3">Kelas 3 · Fase B</option><option value="4">Kelas 4 · Fase B</option>
+                  <option value="5">Kelas 5 · Fase C</option><option value="6">Kelas 6 · Fase C</option>
+                </select>
+                <small>Fase ditentukan otomatis dari kelas.</small>
+              </div>
+
+              <div class="gadm-field" data-gadm-for="modulAjar silabus prota promes lkpdRubrik">
+                <label for="gadm-mata-pelajaran">Mata pelajaran</label>
+                <select id="gadm-mata-pelajaran">
+                  <option value="">Pilih mata pelajaran</option>
+                  <option value="Matematika">Matematika</option>
+                  <option value="Bahasa Indonesia">Bahasa Indonesia</option>
+                  <option value="Pendidikan Pancasila">Pendidikan Pancasila</option>
+                  <option value="IPAS">IPAS</option>
+                  <option value="Seni Rupa">Seni Rupa</option>
+                  <option value="PJOK">PJOK</option>
+                  <option value="PAI">PAI</option>
+                  <option value="Bahasa Inggris">Bahasa Inggris</option>
+                  <option value="Bahasa Sunda">Bahasa Sunda</option>
+                  <option value="Komputer">Komputer</option>
+                  <option value="BTQ">BTQ</option>
+                  <option value="Murojaah">Murojaah</option>
+                </select>
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar lkpdRubrik">
+                <label for="gadm-materi-unit">Materi / Topik Pembelajaran</label>
+                <input id="gadm-materi-unit" placeholder="Contoh: Perubahan wujud benda">
+              </div>
+
+              <div class="gadm-field" data-gadm-for="lkpdRubrik">
+                <label for="gadm-lkpd-alokasi">Alokasi Waktu Pengerjaan LKPD</label>
+                <input id="gadm-lkpd-alokasi" placeholder="Contoh: 30 menit / 1 JP">
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="silabus">
+                <label for="gadm-materi-lingkup">Materi / lingkup</label>
+                <textarea id="gadm-materi-lingkup" rows="3" placeholder="Tuliskan lingkup materi. Satu item per baris bila lebih dari satu."></textarea>
+              </div>
+
+              <div class="gadm-field" data-gadm-for="prota promes modulAjar silabus lkpdRubrik">
+                <label for="gadm-tahun-pelajaran">Tahun pelajaran</label>
+                <input id="gadm-tahun-pelajaran" placeholder="Contoh: 2026/2027">
+              </div>
+              <div class="gadm-field" data-gadm-for="prota">
+                <label for="gadm-prota-total-jp">Total JP tahunan</label>
+                <input id="gadm-prota-total-jp" inputmode="numeric" placeholder="Contoh: 144">
+              </div>
+
+              <div class="gadm-field" data-gadm-for="promes modulAjar lkpdRubrik">
+                <label for="gadm-semester">Semester</label>
+                <select id="gadm-semester"><option value="1">1 · Ganjil</option><option value="2">2 · Genap</option></select>
+              </div>
+              <div class="gadm-field" data-gadm-for="promes">
+                <label for="gadm-minggu-efektif-semester">Minggu efektif</label>
+                <input id="gadm-minggu-efektif-semester" placeholder="Contoh: 18 minggu efektif">
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="deskripsiKokurikuler">
+                <label for="gadm-kegiatan-kokurikuler">Kegiatan kokurikuler</label>
+                <input id="gadm-kegiatan-kokurikuler" placeholder="Contoh: Gerakan sekolah minim sampah">
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="deskripsiERapor">
+                <label for="gadm-erapor-materi">Materi / TP</label>
+                <input id="gadm-erapor-materi" placeholder="Tuliskan materi atau TP yang dinilai">
+              </div>
+            </div>
+          </section>
+
+          <section class="gadm-step-panel" data-gadm-step-panel="2" hidden>
+            <div class="gadm-section-intro">
+              <span class="gadm-section-kicker">Langkah 2</span>
+              <h3>Tujuan dan bukti</h3>
+              <p>GADM tidak mengarang CP, kalender, atau evidence. Masukkan sumber faktual yang menjadi dasar dokumen.</p>
+            </div>
+
+            <div class="gadm-field-grid">
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar silabus lkpdRubrik">
+                <div id="gadm-curriculum-suggestion" class="gadm-curriculum-card" data-state="idle">
+                  <div class="gadm-curriculum-head">
+                    <div><span class="gadm-eyebrow">Rujukan kurikulum 2026</span><strong>Saran CP resmi dan TP turunan</strong></div>
+                    <span id="gadm-curriculum-badge" class="gadm-curriculum-badge">Pilih konteks</span>
+                  </div>
+                  <p id="gadm-curriculum-status">Pilih kelas, mata pelajaran, dan isi materi/topik agar GADM dapat mencocokkan CP resmi.</p>
+                  <blockquote id="gadm-cp-suggestion" hidden></blockquote>
+                  <p id="gadm-cp-source" class="gadm-curriculum-source" hidden></p>
+                  <div id="gadm-tp-suggestion-wrap" class="gadm-tp-suggestion" hidden>
+                    <span>Saran TP GADM - wajib ditinjau guru</span>
+                    <p id="gadm-tp-suggestion"></p>
+                  </div>
+                  <div class="gadm-curriculum-actions">
+                    <button id="gadm-use-cp" class="gadm-secondary-button" type="button" disabled>Gunakan CP</button>
+                    <button id="gadm-use-tp" class="gadm-secondary-button" type="button" disabled>Gunakan saran TP</button>
+                    <button id="gadm-refresh-curriculum" class="gadm-primary-button" type="button">Cari ulang</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar silabus lkpdRubrik">
+                <label for="gadm-cp-tp">Capaian Pembelajaran (CP) resmi atau input manual</label>
+                <input id="gadm-curriculum-record-id" type="hidden" value="">
+                <textarea id="gadm-cp-tp" rows="6" placeholder="Pilih saran CP resmi di atas atau tempel CP terverifikasi secara manual."></textarea>
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar silabus lkpdRubrik">
+                <label for="gadm-tp-manual">Tujuan Pembelajaran (TP) pilihan guru</label>
+                <textarea id="gadm-tp-manual" rows="4" placeholder="Gunakan saran TP GADM atau tulis TP manual yang memuat kompetensi dan konten."></textarea>
+                <div class="gadm-field-assurance"><span>✓</span> CP resmi disalin apa adanya dari corpus berprovenance. TP merupakan keputusan guru dan tidak pernah diklaim sebagai teks resmi kementerian.</div>
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="lkpdRubrik">
+                <label for="gadm-lkpd-aktivitas">Aktivitas / Tugas Utama Siswa <span class="gadm-optional">opsional</span></label>
+                <textarea id="gadm-lkpd-aktivitas" rows="3" placeholder="Contoh: Mengamati berbagai benda di kelas/taman, mencatat wujud benda pada tabel, dan menyimpulkan sifatnya bersama kelompok. (Bisa dikosongkan agar otomatis disusun GADM)"></textarea>
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="lkpdRubrik">
+                <label for="gadm-lkpd-alat-bahan">Alat, Bahan & Media Pengerjaan <span class="gadm-optional">opsional</span></label>
+                <textarea id="gadm-lkpd-alat-bahan" rows="2" placeholder="Contoh: Benda konkret di kelas (batu, air, balon), lembar pengamatan, penggaris, pensil warna."></textarea>
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="lkpdRubrik">
+                <label for="gadm-lkpd-petunjuk">Petunjuk Khusus Pengerjaan <span class="gadm-optional">opsional</span></label>
+                <textarea id="gadm-lkpd-petunjuk" rows="2" placeholder="Contoh: Kerjakan berkelompok (3-4 murid), baca petunjuk dengan cermat, diskusikan jawaban bersama, dan tanyakan guru jika ragu."></textarea>
+              </div>
+
+              <div class="gadm-field" data-gadm-for="modulAjar silabus">
+                <label for="gadm-alokasi-waktu">Alokasi waktu</label>
+                <input id="gadm-alokasi-waktu" placeholder="Contoh: 2 × 35 menit">
+              </div>
+              <div class="gadm-field" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-total-menit">Total menit <span class="gadm-optional">opsional</span></label>
+                <input id="gadm-total-menit" inputmode="numeric" placeholder="Contoh: 70">
+                <small>Jika diisi, Reality Check menggunakan nilai ini.</small>
+              </div>
+              <div class="gadm-field" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-jp">Jumlah JP <span class="gadm-optional">opsional</span></label>
+                <input id="gadm-jp" inputmode="decimal" placeholder="Contoh: 2">
+              </div>
+              <div class="gadm-field" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-menit-per-jp">Menit per JP <span class="gadm-optional">opsional</span></label>
+                <input id="gadm-menit-per-jp" inputmode="numeric" placeholder="Default KB: 35">
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-tujuan">Intent / tujuan spesifik <span class="gadm-optional">opsional</span></label>
+                <textarea id="gadm-tujuan" rows="3" placeholder="Contoh: siswa mengamati perubahan, membandingkan bukti, dan menyimpulkan hubungan sebab-akibat."></textarea>
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-bukti-belajar">Bukti belajar yang diharapkan <span class="gadm-optional">opsional</span></label>
+                <input id="gadm-bukti-belajar" placeholder="Contoh: catatan pengamatan, demonstrasi, solusi masalah">
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="prota">
+                <label for="gadm-kalender-efektif">Kalender / minggu efektif</label>
+                <textarea id="gadm-kalender-efektif" rows="5" placeholder="Tempel ringkasan minggu efektif yang telah ditetapkan sekolah/dinas."></textarea>
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="prota">
+                <label for="gadm-prota-unit">CP/ATP/TP atau unit + JP + semester</label>
+                <textarea id="gadm-prota-unit" rows="7" placeholder="Satu baris per unit:&#10;TP/Unit | JP | Semester&#10;Contoh: Bilangan cacah | 18 | 1"></textarea>
+                <small>JP per unit wajib berasal dari data guru agar GADM tidak menciptakan distribusi.</small>
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="promes">
+                <label for="gadm-referensi-prota">Referensi / hasil Prota</label>
+                <textarea id="gadm-referensi-prota" rows="5" placeholder="Tempel distribusi Prota yang sudah digunakan/disahkan."></textarea>
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="promes">
+                <label for="gadm-promes-unit">TP / unit + JP + periode</label>
+                <textarea id="gadm-promes-unit" rows="7" placeholder="Satu baris per unit:&#10;TP/Unit | JP | Periode&#10;Contoh: Bilangan cacah | 8 | Minggu 1-2"></textarea>
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="deskripsiKokurikuler">
+                <label for="gadm-evidence-kokurikuler">Bukti observasi</label>
+                <textarea id="gadm-evidence-kokurikuler" rows="6" placeholder="Tuliskan perilaku, kontribusi, atau karya yang benar-benar diamati."></textarea>
+              </div>
+
+              <div class="gadm-field" data-gadm-for="deskripsiERapor">
+                <label for="gadm-erapor-status">Status capaian</label>
+                <select id="gadm-erapor-status"><option value="Sangat Baik">Sangat Baik</option><option value="Tercapai">Tercapai</option><option value="Berkembang">Berkembang</option><option value="Perlu Bimbingan">Perlu Bimbingan</option></select>
+              </div>
+              <div class="gadm-field" data-gadm-for="deskripsiERapor">
+                <label for="gadm-erapor-kompetensi">Kompetensi</label>
+                <input id="gadm-erapor-kompetensi" placeholder="Contoh: menjelaskan hubungan sebab-akibat">
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="deskripsiERapor">
+                <label for="gadm-erapor-evidence">Bukti capaian</label>
+                <textarea id="gadm-erapor-evidence" rows="6" placeholder="Tuliskan bukti nyata dari tugas, asesmen, atau observasi."></textarea>
+              </div>
+            </div>
+          </section>
+
+          <section class="gadm-step-panel" data-gadm-step-panel="3" hidden>
+            <div class="gadm-section-intro">
+              <span class="gadm-section-kicker">Langkah 3</span>
+              <h3>Desain oleh Teacher Intelligence</h3>
+              <p>Dalam Mode Cepat, GADM memilih strategi secara otomatis. Mode Lanjutan memberi ruang override tanpa menghilangkan validator.</p>
+            </div>
+
+            <div class="gadm-intelligence-card" data-gadm-for="modulAjar silabus">
+              <div class="gadm-intelligence-icon">✦</div>
+              <div><strong>Rekomendasikan otomatis</strong><p>Model, metode, media, profil lulusan, scaffolding, dan asesmen dipilih dari konteks serta tujuan. Alasan pemilihan akan muncul di hasil.</p></div>
+              <span class="gadm-intelligence-state">Aktif</span>
+            </div>
+
+            <div class="gadm-intelligence-card" data-gadm-for="prota promes">
+              <div class="gadm-intelligence-icon">✓</div>
+              <div><strong>Consistency Guard aktif</strong><p>GADM menjaga total JP, periode, dan basis kalender tetap berasal dari data Anda. Distribusi yang tidak konsisten akan diblokir.</p></div>
+              <span class="gadm-intelligence-state">Aktif</span>
+            </div>
+
+            <div class="gadm-intelligence-card" data-gadm-for="lkpdRubrik">
+              <div class="gadm-intelligence-icon">📋</div>
+              <div><strong>Rubrik Otentik & Format LKPD</strong><p>GADM menyusun LKPD berbasis aktivitas konkret murid dan rubrik penilaian berjenjang (4 skala ketercapaian) yang selaras dengan asesmen Kurikulum Merdeka.</p></div>
+              <span class="gadm-intelligence-state">Aktif</span>
+            </div>
+
+            <div class="gadm-context-block" data-gadm-for="modulAjar">
+              <div class="gadm-context-head"><div><h4>Kondisi kelas</h4><p>Pilih kondisi yang benar-benar ada. Ini akan memengaruhi dukungan, media, dan strategi.</p></div><span class="gadm-optional">opsional</span></div>
+              <div class="gadm-chip-grid">
+                <button type="button" class="gadm-context-chip" data-gadm-context-target="gadm-kondisi-awal" data-gadm-context-value="kemampuan murid beragam" aria-pressed="false">Kemampuan beragam</button>
+                <button type="button" class="gadm-context-chip" data-gadm-context-target="gadm-kondisi-awal" data-gadm-context-value="sebagian murid membutuhkan dukungan membaca" aria-pressed="false">Butuh dukungan membaca</button>
+                <button type="button" class="gadm-context-chip" data-gadm-context-target="gadm-kondisi-awal" data-gadm-context-value="murid sangat aktif dan membutuhkan aktivitas terstruktur" aria-pressed="false">Kelas sangat aktif</button>
+                <button type="button" class="gadm-context-chip" data-gadm-context-target="gadm-sumber-daya" data-gadm-context-value="sarana belajar terbatas" aria-pressed="false">Sarana terbatas</button>
+                <button type="button" class="gadm-context-chip" data-gadm-context-target="gadm-kondisi-awal" data-gadm-context-value="jumlah murid dalam kelas besar" aria-pressed="false">Kelas besar</button>
+                <button type="button" class="gadm-context-chip" data-gadm-context-target="gadm-sumber-daya" data-gadm-context-value="akses perangkat digital tidak merata" aria-pressed="false">Perangkat tidak merata</button>
+              </div>
+            </div>
+
+            <div class="gadm-field-grid">
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-kondisi-awal">Kondisi awal murid</label>
+                <textarea id="gadm-kondisi-awal" rows="4" placeholder="Tambahkan konteks yang belum tercakup oleh pilihan di atas."></textarea>
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-sumber-daya">Sumber daya yang tersedia</label>
+                <textarea id="gadm-sumber-daya" rows="4" placeholder="Contoh: papan tulis, benda konkret, halaman sekolah; tidak ada internet."></textarea>
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-konteks-sekolah">Konteks sekolah <span class="gadm-optional">opsional</span></label>
+                <textarea id="gadm-konteks-sekolah" rows="3" placeholder="Konteks lokal yang relevan dengan pembelajaran."></textarea>
+              </div>
+              <div class="gadm-field" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-model">Model pembelajaran</label>
+                <select id="gadm-model"><option value="otomatis">✨ Otomatis oleh GADM</option></select>
+                <small>Daftar model akan dilengkapi oleh engine dari KB.</small>
+              </div>
+              <div class="gadm-field" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-target-profil">Target Profil Lulusan <span class="gadm-optional">opsional</span></label>
+                <input id="gadm-target-profil" placeholder="Kosongkan agar dipilih berbasis bukti">
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="modulAjar" data-gadm-advanced="true">
+                <label for="gadm-media">Media yang ditetapkan guru <span class="gadm-optional">opsional</span></label>
+                <input id="gadm-media" placeholder="Kosongkan agar GADM merekomendasikan dari konteks">
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="deskripsiKokurikuler">
+                <label for="gadm-target-dimensi">Target dimensi</label>
+                <input id="gadm-target-dimensi" placeholder="Contoh: Kolaborasi, Kewargaan">
+                <small>Pilih hanya dimensi yang benar-benar memiliki bukti dari kegiatan.</small>
+              </div>
+
+              <div class="gadm-field" data-gadm-for="lkpdRubrik">
+                <label for="gadm-rubrik-model">Model Rubrik Penilaian</label>
+                <select id="gadm-rubrik-model">
+                  <option value="skala4">Skala 4 Tingkat Kriteria (Baru Berkembang, Layak, Cakap, Mahir)</option>
+                  <option value="checklist">Daftar Centang / Checklist Indikator Ketercapaian</option>
+                  <option value="deskriptif">Rubrik Kualitatif Deskriptif</option>
+                </select>
+                <small>Standar asesmen Kurikulum Merdeka menganjurkan kriteria jenjang deskriptif.</small>
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="lkpdRubrik">
+                <label for="gadm-rubrik-kriteria">Fokus Aspek / Kriteria yang Dinilai <span class="gadm-optional">opsional</span></label>
+                <textarea id="gadm-rubrik-kriteria" rows="3" placeholder="Contoh: 1. Ketepatan identifikasi konsep. 2. Kerjasama dalam kelompok. 3. Kejelasan menyampaikan hasil. (Bisa dikosongkan untuk kriteria otomatis dari materi & TP)"></textarea>
+              </div>
+
+              <div class="gadm-field gadm-field-span" data-gadm-for="deskripsiERapor">
+                <label for="gadm-erapor-next-step">Tindak lanjut <span class="gadm-optional">opsional</span></label>
+                <input id="gadm-erapor-next-step" placeholder="Contoh: latihan bertahap dengan contoh konkret">
+              </div>
+              <div class="gadm-field gadm-field-span" data-gadm-for="deskripsiERapor" data-gadm-advanced="true">
+                <label for="gadm-erapor-observation">Observasi guru tambahan <span class="gadm-optional">opsional</span></label>
+                <textarea id="gadm-erapor-observation" rows="4" placeholder="Tambahkan hanya observasi yang benar-benar terjadi."></textarea>
+              </div>
+            </div>
+          </section>
+
+          <section class="gadm-step-panel" data-gadm-step-panel="4" hidden>
+            <div class="gadm-section-intro">
+              <span class="gadm-section-kicker">Langkah 4</span>
+              <h3>Periksa lalu buat</h3>
+              <p>GADM akan mengaudit hasil sebelum ditampilkan. Jika data penting belum cukup, generasi akan diblokir dan Anda diberi alasan yang spesifik.</p>
+            </div>
+
+            <div class="gadm-final-checks">
+              <div><span>✓</span><p><strong>Anti-halusinasi</strong><small>Tidak mengarang CP, evidence, minggu efektif, atau JP.</small></p></div>
+              <div><span>✓</span><p><strong>Reality Check</strong><small>Alokasi waktu harus realistis dan konsisten.</small></p></div>
+              <div><span>✓</span><p><strong>Pedagogical Fit</strong><small>Model, metode, media, asesmen dan profil divalidasi bersama.</small></p></div>
+              <div><span>✓</span><p><strong>Guru berotoritas</strong><small>Anda dapat mengubah input dan membuat alternatif kapan saja.</small></p></div>
+            </div>
+
+            <div class="gadm-generate-card">
+              <div><span class="gadm-eyebrow">Siap diproses lokal</span><h4>Buat dokumen dengan Teacher Intelligence</h4><p>Tidak ada data yang dikirim ke layanan AI atau server pihak ketiga.</p></div>
+              <button id="gadm-generate" class="gadm-primary-action" type="button"><span>✦</span> Generate</button>
+            </div>
+          </section>
+
+          <div class="gadm-wizard-actions">
+            <button id="gadm-step-prev" class="gadm-secondary-button" type="button" disabled>← Kembali</button>
+            <div class="gadm-wizard-spacer"></div>
+            <button id="gadm-step-next" class="gadm-primary-button" type="button">Lanjut →</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="gadm-preview-zone" aria-label="Hasil dokumen">
+        <div class="gadm-preview-toolbar">
+          <div>
+            <span class="gadm-eyebrow">Pratinjau</span>
+            <strong>Dokumen hasil</strong>
+          </div>
+          <div class="gadm-preview-actions">
+            <button id="gadm-new-document" class="gadm-tool-button gadm-tool-button-new" type="button"><i class="fas fa-plus" aria-hidden="true"></i><span>Buat Dokumen Baru</span></button>
+            <button id="gadm-edit-form" class="gadm-tool-button" type="button"><i class="fas fa-pen-to-square" aria-hidden="true"></i><span>Ubah Data Form</span></button>
+            <button id="gadm-download-word" class="gadm-tool-button" type="button" disabled><i class="fas fa-file-word" aria-hidden="true"></i><span>Unduh Word</span></button>
+            <button id="gadm-download-excel" class="gadm-tool-button" type="button" disabled><i class="fas fa-file-excel" aria-hidden="true"></i><span>Unduh Excel</span></button>
+            <button id="gadm-print" class="gadm-tool-button gadm-tool-button-primary" type="button" disabled><i class="fas fa-file-pdf" aria-hidden="true"></i><span>Unduh PDF</span></button>
+            <button id="gadm-save" class="gadm-tool-button" type="button" disabled><i class="fas fa-floppy-disk" aria-hidden="true"></i><span>Simpan</span></button>
+            <button id="gadm-history" class="gadm-tool-button" type="button"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>Riwayat</span></button>
+            <button id="gadm-variation" class="gadm-tool-button" type="button" title="Buat alternatif dengan fakta yang sama" disabled><i class="fas fa-rotate" aria-hidden="true"></i><span>Alternatif</span></button>
+            <button id="gadm-copy" class="gadm-tool-button" type="button" disabled><i class="fas fa-copy" aria-hidden="true"></i><span>Salin</span></button>
+            <button id="gadm-download-text" class="gadm-tool-button" type="button" disabled><i class="fas fa-file-lines" aria-hidden="true"></i><span>Unduh TXT</span></button>
+          </div>
+        </div>
+
+        <div class="gadm-quality-summary" id="gadm-quality-summary" data-state="idle">
+          <div class="gadm-quality-ring" aria-hidden="true"><span id="gadm-quality-score">—</span></div>
+          <div><strong id="gadm-quality-title">Quality Inspector siap</strong><p id="gadm-quality-message">Setelah dokumen dibuat, GADM menilai konsistensi kurikulum, waktu, model, asesmen, evidence dan komponen lain.</p></div>
+        </div>
+
+        <div class="gadm-paper-stage">
+          <article id="gadm-preview" class="gadm-preview gadm-paper" aria-live="polite">
+            <div class="gadm-empty-state">
+              <div class="gadm-empty-illustration" aria-hidden="true">
+                <svg viewBox="0 0 160 120"><path d="M35 14h68l22 22v70H35z"/><path d="M103 14v24h23M52 55h55M52 70h46M52 85h35"/><circle cx="128" cy="88" r="20"/><path d="m119 88 6 6 12-14"/></svg>
+              </div>
+              <h3>Dokumen Anda akan tampil di sini</h3>
+              <p>Isi konteks seperlunya. GADM akan menyusun, memeriksa, dan menjelaskan keputusan pedagogisnya sebelum hasil dianggap siap.</p>
+              <div class="gadm-empty-badges"><span>Offline</span><span>Deterministik</span><span>Anti-halusinasi</span></div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+  </div>
+  <dialog id="gadm-history-dialog" class="gadm-history-dialog" aria-labelledby="gadm-history-title">
+    <div class="gadm-history-head">
+      <div>
+        <span class="gadm-eyebrow">Arsip workspace aktif</span>
+        <h2 id="gadm-history-title">Riwayat Dokumen GADM</h2>
+      </div>
+      <button id="gadm-history-close" class="gadm-tool-button" type="button" aria-label="Tutup riwayat">×</button>
+    </div>
+    <p id="gadm-history-status" class="gadm-history-status" aria-live="polite"></p>
+    <div id="gadm-history-list" class="gadm-history-list"></div>
+  </dialog>
+  </section>
+</template>

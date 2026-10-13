@@ -1,0 +1,30 @@
+{
+	"appId": "id.sch.simni.app",
+	"appName": "SIMNI PRO",
+	"webDir": "public",
+	"server": {
+		"url": "https://simni.vercel.app",
+		"androidScheme": "https",
+		"cleartext": false,
+		"allowNavigation": [
+			"simni.vercel.app",
+			"*.vercel.app",
+			"*.firebaseapp.com",
+			"*.googleapis.com"
+		]
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 2000,
+			"launchAutoHide": true,
+			"backgroundColor": "#0F143C",
+			"androidSplashResourceName": "splash",
+			"androidScaleType": "CENTER_CROP",
+			"showSpinner": false
+		},
+		"StatusBar": {
+			"style": "DARK",
+			"backgroundColor": "#4f46e5"
+		}
+	}
+}
