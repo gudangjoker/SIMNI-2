@@ -22,7 +22,9 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file(System.getenv("KEYSTORE_PATH") ?: "../../simni-next/twa-android/simni-twa.keystore")
+            def ks1 = file("../simni-twa.keystore")
+            def ks2 = file("../../simni-next/twa-android/simni-twa.keystore")
+            storeFile file(System.getenv("KEYSTORE_PATH") ?: (ks1.exists() ? ks1 : ks2))
             storePassword System.getenv("KEYSTORE_PASSWORD") ?: "simni2026!"
             keyAlias System.getenv("KEY_ALIAS") ?: "simni-key"
             keyPassword System.getenv("KEY_PASSWORD") ?: "simni2026!"

@@ -39,16 +39,14 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx cap sync android
-          sed -i 's/VERSION_21/VERSION_17/g' android/app/capacitor.build.gradle
-          sed -i 's/VERSION_21/VERSION_17/g' android/capacitor-cordova-android-plugins/build.gradle
+          [ -f android/app/capacitor.build.gradle ] && sed -i 's/VERSION_21/VERSION_17/g' android/app/capacitor.build.gradle || true
+          [ -f android/capacitor-cordova-android-plugins/build.gradle ] && sed -i 's/VERSION_21/VERSION_17/g' android/capacitor-cordova-android-plugins/build.gradle || true
 
-      - name: Setup Java JDK 17 & 21
+      - name: Setup Java JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: |
-            21
-            17
+          java-version: "17"
           cache: "gradle"
 
       - name: Build Signed Release APK — TWA (Trusted Web Activity)
@@ -67,7 +65,7 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'simni2026!' }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'simni-key' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'simni-key' && secrets.KEY_PASSWORD || 'simni2026!' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'simni2026!' }}
         run: |
           sed -i 's/\r$//' ./gradlew
           chmod +x ./gradlew
