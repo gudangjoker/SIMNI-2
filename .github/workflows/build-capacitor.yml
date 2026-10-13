@@ -3,10 +3,6 @@ name: Build SIMNI PRO - Capacitor APK
 on:
   push:
     branches: [ "main" ]
-    paths:
-      - "android/**"
-      - "capacitor.config.json"
-      - ".github/workflows/build-capacitor.yml"
   workflow_dispatch:
     inputs:
       release_note:
@@ -55,7 +51,7 @@ jobs:
         run: |
           sed -i 's/\r$//' ./gradlew
           chmod +x ./gradlew
-          ./gradlew assembleRelease -x lint -x lintVitalRelease --no-daemon
+          ./gradlew assembleRelease -x lint -x lintVitalRelease --no-daemon --stacktrace
 
       - name: Prepare APK Output
         run: |
