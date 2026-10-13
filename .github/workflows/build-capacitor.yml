@@ -1,0 +1,89 @@
+name: Build SIMNI PRO - Capacitor APK
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "android/**"
+      - "capacitor.config.json"
+      - ".github/workflows/build-capacitor.yml"
+  workflow_dispatch:
+    inputs:
+      release_note:
+        description: "Catatan rilis Capacitor (opsional)"
+        required: false
+        default: "Build otomatis APK rilis Capacitor dari GitHub Actions"
+
+permissions:
+  contents: write
+
+jobs:
+  build-capacitor:
+    name: Build Signed Capacitor APK (Standalone Native)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install Dependencies & Sync Capacitor Android
+        run: |
+          npm ci --ignore-scripts
+          npx cap sync android
+          [ -f android/app/capacitor.build.gradle ] && sed -i 's/VERSION_21/VERSION_17/g' android/app/capacitor.build.gradle || true
+          [ -f android/capacitor-cordova-android-plugins/build.gradle ] && sed -i 's/VERSION_21/VERSION_17/g' android/capacitor-cordova-android-plugins/build.gradle || true
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+          cache: "gradle"
+
+      - name: Build Capacitor Release APK
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'simni2026!' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'simni-key' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'simni2026!' }}
+        run: |
+          sed -i 's/\r$//' ./gradlew
+          chmod +x ./gradlew
+          ./gradlew assembleRelease -x lint -x lintVitalRelease --no-daemon
+
+      - name: Prepare APK Output
+        run: |
+          mkdir -p output
+          cp android/app/build/outputs/apk/release/*.apk output/SIMNI-PRO-Capacitor-v2.0.1.apk
+          ls -lh output/
+
+      - name: Upload Capacitor APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SIMNI-PRO-Capacitor-v2.0.1-APK
+          path: output/SIMNI-PRO-Capacitor-v2.0.1.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish Capacitor to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: apk-latest
+          name: "SIMNI PRO Android Release APKs (Latest)"
+          body: |
+            Build otomatis rilis **SIMNI PRO Capacitor** (Commit `${{ github.sha }}`).
+            ${{ github.event.inputs.release_note }}
+
+            ### File Unduhan:
+            - **`SIMNI-PRO-Capacitor-v2.0.1.apk`** (`id.sch.simni.app` — Standalone Native WebView + Izin Perangkat Keras Lengkap, ~4.8MB).
+          prerelease: false
+          files: output/SIMNI-PRO-Capacitor-v2.0.1.apk
