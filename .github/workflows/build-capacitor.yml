@@ -68,30 +68,35 @@ jobs:
       - name: Prepare APK Output
         run: |
           mkdir -p output
-          cp android/app/build/outputs/apk/release/*.apk output/SIMNI-PRO-Capacitor-v2.0.1.apk
+          cp android/app/build/outputs/apk/release/*.apk output/SIMNI-PRO-Capacitor-v2.0.2.apk
           ls -lh output/
 
       - name: Upload Capacitor APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SIMNI-PRO-Capacitor-v2.0.1-APK
-          path: output/SIMNI-PRO-Capacitor-v2.0.1.apk
+          name: SIMNI-PRO-Capacitor-v2.0.2-APK
+          path: output/SIMNI-PRO-Capacitor-v2.0.2.apk
           if-no-files-found: error
           retention-days: 90
 
+      - name: Refresh apk-latest Release Tag (Fresh Timestamp)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+
       - name: Publish Capacitor to GitHub Releases
         uses: softprops/action-gh-release@v2
-        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: apk-latest
-          name: "SIMNI PRO Android Release APKs (Latest)"
+          name: "SIMNI PRO Android Release v2.0.2 (Latest)"
           body: |
-            Build otomatis rilis **SIMNI PRO Capacitor** (Commit `${{ github.sha }}`).
+            Build otomatis rilis **SIMNI PRO Capacitor v2.0.2** (Commit `${{ github.sha }}`).
             ${{ github.event.inputs.release_note }}
 
             ### File Unduhan:
-            - **`SIMNI-PRO-Capacitor-v2.0.1.apk`** (`id.sch.simni.app` — Standalone Native WebView + Izin Perangkat Keras Lengkap, ~4.8MB).
+            - **`SIMNI-PRO-Capacitor-v2.0.2.apk`** (`id.sch.simni.app` — Standalone Native WebView + Izin Perangkat Keras Lengkap).
           prerelease: false
-          files: output/SIMNI-PRO-Capacitor-v2.0.1.apk
+          files: output/SIMNI-PRO-Capacitor-v2.0.2.apk
