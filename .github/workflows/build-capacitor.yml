@@ -97,6 +97,6 @@ jobs:
             ${{ github.event.inputs.release_note }}
 
             ### File Unduhan:
-            - **`SIMNI-PRO-Capacitor-v2.0.2.apk`** (`id.sch.simni.app` — Standalone Native WebView + Izin Perangkat Keras Lengkap).
+            - **`SIMNI-PRO-Capacitor-v2.0.2.apk`** (`id.sch.simni.pro` — Standalone Native WebView + Izin Perangkat Keras Lengkap).
           prerelease: false
           files: output/SIMNI-PRO-Capacitor-v2.0.2.apk

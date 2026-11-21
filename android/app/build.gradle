@@ -4,7 +4,7 @@ android {
     namespace = "id.sch.simni.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "id.sch.simni.app"
+        applicationId "id.sch.simni.pro"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 40802
@@ -81,8 +81,10 @@ apply from: 'capacitor.build.gradle'
 
 try {
     def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
+    if (servicesJSON.exists() && servicesJSON.text.contains('"package_name": "id.sch.simni.pro"')) {
         apply plugin: 'com.google.gms.google-services'
+    } else {
+        logger.info("google-services.json does not contain package id.sch.simni.pro, skipping google-services plugin.")
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
