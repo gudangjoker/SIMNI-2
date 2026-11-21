@@ -41,6 +41,7 @@ yarn-error.log*
 # firebase
 .firebase/
 service-account*.json
+*firebase-adminsdk*.json
 
 # typescript
 *.tsbuildinfo

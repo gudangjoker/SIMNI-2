@@ -1,5 +1,6 @@
 import { openSIMNIDatabase, STORES } from '@/lib/cache/idb';
 import { mutationQueue } from '@/lib/sync/mutation-queue';
+import { getFirebaseClient } from '@/lib/firebase/client';
 
 declare global {
   interface Window {
@@ -69,12 +70,26 @@ export async function secureLogout(options?: { skipConfirm?: boolean }): Promise
       }
     }
 
-    // 3. Clear sensitive local & session storage
+    // 3. Clear ALL sensitive local & session storage (including cached directories/PII)
     localStorage.removeItem('simni_current_user');
     localStorage.removeItem('simni_academic_year');
+    localStorage.removeItem('simni_accounts');
+    localStorage.removeItem('simni_student_proposals');
+    localStorage.removeItem('simni_alumni_records');
+    localStorage.removeItem('simni_mutation_records');
     sessionStorage.clear();
 
-    // 4. Clear server HttpOnly session cookie via API
+    // 4. Sign out Firebase Auth client persistence to prevent silent auto re-login on shared devices
+    try {
+      const { auth } = getFirebaseClient();
+      if (auth && typeof auth.signOut === 'function') {
+        await auth.signOut();
+      }
+    } catch (e) {
+      console.warn('[Secure Logout] Firebase client signOut warning:', e);
+    }
+
+    // 5. Clear server HttpOnly session cookie via API
     try {
       await fetch('/api/auth/session', { method: 'DELETE' });
     } catch (e) {

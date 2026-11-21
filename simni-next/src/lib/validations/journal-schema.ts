@@ -3,7 +3,9 @@ import { ClassIdSchema } from './common-schema';
 
 export const JournalEntrySchema = z.object({
   Tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD'),
-  Jam_Ke: z.string().min(1, 'Jam ke wajib diisi').max(50, 'Jam ke maksimal 50 karakter'),
+  Jam_Ke: z
+    .string()
+    .regex(/^[^/.#$[\]\\]{1,50}$/, 'Jam ke mengandung karakter tidak valid'),
   Mapel: z.string().min(1, 'Mata pelajaran wajib diisi').max(100, 'Mata pelajaran maksimal 100 karakter'),
   Materi: z.string().min(1, 'Materi pembelajaran wajib diisi').max(4000, 'Materi maksimal 4000 karakter'),
   Keterangan: z.string().max(4000, 'Keterangan maksimal 4000 karakter').default(''),

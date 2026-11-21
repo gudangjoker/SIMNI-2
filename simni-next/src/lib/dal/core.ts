@@ -1,6 +1,6 @@
 import 'server-only';
 import { getFirebaseAdmin } from '@/lib/firebase/admin';
-import { resolveDatabasePath } from '@/lib/firebase/paths';
+import { resolveDatabasePath, assertSafeRtdbPath } from '@/lib/firebase/paths';
 import { ClassId } from '@/types/auth';
 
 import { DalError } from './errors';
@@ -96,7 +96,8 @@ export async function dalRemove(
 }
 
 export async function dalGetAdministrative<T>(path: string): Promise<T | null> {
-  const physicalPath = `administrativeOperations/${path.startsWith('/') ? path.slice(1) : path}`;
+  const safeSubpath = assertSafeRtdbPath(path);
+  const physicalPath = `administrativeOperations/${safeSubpath}`;
   try {
     const { adminDatabase } = getFirebaseAdmin();
     const snap = await adminDatabase.ref(physicalPath).get();
@@ -115,7 +116,8 @@ export async function dalGetAdministrative<T>(path: string): Promise<T | null> {
 }
 
 export async function dalSetAdministrative<T>(path: string, value: T): Promise<boolean> {
-  const physicalPath = `administrativeOperations/${path.startsWith('/') ? path.slice(1) : path}`;
+  const safeSubpath = assertSafeRtdbPath(path);
+  const physicalPath = `administrativeOperations/${safeSubpath}`;
   try {
     const { adminDatabase } = getFirebaseAdmin();
     await adminDatabase.ref(physicalPath).set(value);
@@ -163,7 +165,8 @@ export async function dalTransactionAdministrative<T>(
   path: string,
   updater: (currentData: T | null) => T | undefined
 ): Promise<T> {
-  const physicalPath = `administrativeOperations/${path.startsWith('/') ? path.slice(1) : path}`;
+  const safeSubpath = assertSafeRtdbPath(path);
+  const physicalPath = `administrativeOperations/${safeSubpath}`;
   try {
     const { adminDatabase } = getFirebaseAdmin();
     const result = await adminDatabase.ref(physicalPath).transaction((current) => {

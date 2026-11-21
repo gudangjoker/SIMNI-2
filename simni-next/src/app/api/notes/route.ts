@@ -81,7 +81,8 @@ export async function POST(request: NextRequest) {
       if (action === 'delete_note') {
         const classIdParsed = ClassIdSchema.safeParse(body.classId);
         const yearParsed = AcademicYearParamSchema.safeParse(body.academicYear || '2026-2027');
-        if (!classIdParsed.success || !body.noteKey || !yearParsed.success) {
+        const noteKeyValid = typeof body.noteKey === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(body.noteKey);
+        if (!classIdParsed.success || !noteKeyValid || !yearParsed.success) {
           return apiError('Data penghapusan catatan atau tahun ajaran tidak valid.', undefined, 400);
         }
         if (!canWriteClass(auth.session, classIdParsed.data, { category: 'notes' })) {

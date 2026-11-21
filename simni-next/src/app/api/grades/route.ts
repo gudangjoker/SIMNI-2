@@ -130,14 +130,18 @@ export async function POST(request: NextRequest) {
       if (action === 'delete_objective') {
         const classIdParsed = ClassIdSchema.safeParse(body.classId);
         const yearParsed = AcademicYearParamSchema.safeParse(body.academicYear || '2026-2027');
-        if (!classIdParsed.success || !body.tpId || !yearParsed.success) {
+        const tpIdValid = typeof body.tpId === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(body.tpId);
+        if (!classIdParsed.success || !tpIdValid || !yearParsed.success) {
           return apiError('Data penghapusan TP tidak valid.', undefined, 400);
         }
 
         const classId = classIdParsed.data;
         const objectives = await getLearningObjectivesDAL(classId, yearParsed.data);
         const existingTp = objectives[body.tpId] || Object.values(objectives).find((o) => o.ID_mapel === body.tpId || o.kode_tp === body.tpId);
-        const tpMapel = existingTp?.mapel || (typeof body.mapel === 'string' ? body.mapel : undefined);
+        if (!existingTp && auth.session?.role === 'guru_mapel') {
+          return apiError('Tujuan Pembelajaran (TP) tidak ditemukan.', undefined, 404);
+        }
+        const tpMapel = existingTp?.mapel;
 
         if (!canWriteClass(auth.session, classId, { category: 'grades', subject: tpMapel })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang menghapus TP untuk mata pelajaran ${tpMapel || ''} di kelas ${classId}.`, undefined, 403);

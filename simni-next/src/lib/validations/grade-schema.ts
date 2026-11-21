@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { ClassIdSchema } from './common-schema';
 
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,100}$/;
+
 export const LearningObjectiveSchema = z.object({
-  ID_mapel: z.string().min(1, 'ID Mapel wajib diisi').max(100, 'ID Mapel maksimal 100 karakter'),
+  ID_mapel: z.string().regex(SAFE_ID_REGEX, 'ID Mapel harus 1-100 karakter alfanumerik, _, atau -'),
   kode_tp: z.string().min(1, 'Kode TP wajib diisi').max(50, 'Kode TP maksimal 50 karakter'),
   mapel: z.string().min(1, 'Mata pelajaran wajib diisi').max(100, 'Mata pelajaran maksimal 100 karakter'),
   bab: z.string().max(100).optional(),
@@ -12,7 +14,7 @@ export const LearningObjectiveSchema = z.object({
 
 export const GradeSchema = z.object({
   NISN: z.string().regex(/^\d{10}$/, 'NISN harus 10 digit'),
-  learningObjectiveId: z.string().min(1, 'ID Tujuan Pembelajaran wajib diisi').max(100),
+  learningObjectiveId: z.string().regex(SAFE_ID_REGEX, 'ID Tujuan Pembelajaran tidak valid'),
   nilai: z.number().min(0, 'Nilai minimal 0').max(100, 'Nilai maksimal 100'),
   mapel: z.string().min(1, 'Mata pelajaran wajib diisi').max(100, 'Mata pelajaran maksimal 100 karakter'),
   Kelas: ClassIdSchema,

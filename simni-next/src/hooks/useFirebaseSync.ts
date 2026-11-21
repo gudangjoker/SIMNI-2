@@ -222,51 +222,49 @@ export function useFirebaseSync() {
       }
     });
 
-    // 4. Sync Administrative Collections (Accounts, Proposals, Alumni, Mutations) from Firebase RTDB
-    if (process.env.NODE_ENV !== 'test') {
-      try {
-        const accountsRef = ref(database, 'administrativeOperations/accounts/users');
-        const unsubAccounts = onValue(accountsRef, (snap) => {
-          if (!isMountedRef.current) return;
-          const raw = snap.val();
-          if (raw) {
-            const list = Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
-            if (list.length > 0) {
-              useAppStore.getState().setAccounts(list as AppState['accounts']);
-            }
+    // 4. Sync Administrative Collections (Accounts, Proposals, Alumni, Mutations) via authenticated Zero-Trust APIs
+    // (administrativeOperations/* is locked to .read: false in RTDB rules; browser must read via server APIs)
+    if (process.env.NODE_ENV !== 'test' && userRole) {
+      const controller = new AbortController();
+      const fetchAdminCollection = async <T,>(url: string): Promise<T | null> => {
+        try {
+          const res = await fetch(url, { method: 'GET', cache: 'no-store', signal: controller.signal });
+          if (!res.ok) return null;
+          const json = (await res.json()) as { success?: boolean; data?: T };
+          return json.success && json.data !== undefined ? json.data : null;
+        } catch {
+          return null;
+        }
+      };
+
+      void (async () => {
+        const accountsData = await fetchAdminCollection<AppState['accounts']>('/api/accounts');
+        if (isMountedRef.current && Array.isArray(accountsData) && accountsData.length > 0) {
+          useAppStore.getState().setAccounts(accountsData);
+        }
+
+        if (userRole === 'superuser' || userRole === 'kepala_sekolah' || userRole === 'operator' || userRole === 'guru_kelas') {
+          const [proposalsData, mutationsData] = await Promise.all([
+            fetchAdminCollection<AppState['proposals']>('/api/students/promotions?type=proposals'),
+            fetchAdminCollection<AppState['mutations']>('/api/students/promotions?type=mutations')
+          ]);
+          if (isMountedRef.current && Array.isArray(proposalsData)) {
+            useAppStore.setState({ proposals: proposalsData });
           }
-        });
-        unsubs.push(unsubAccounts);
+          if (isMountedRef.current && Array.isArray(mutationsData)) {
+            useAppStore.setState({ mutations: mutationsData });
+          }
+        }
 
-        const proposalsRef = ref(database, 'administrativeOperations/promotions/proposals');
-        const unsubProposals = onValue(proposalsRef, (snap) => {
-          if (!isMountedRef.current) return;
-          const raw = snap.val();
-          const list = !raw ? [] : Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
-          useAppStore.setState({ proposals: list as AppState['proposals'] });
-        });
-        unsubs.push(unsubProposals);
+        if (userRole === 'superuser' || userRole === 'kepala_sekolah' || userRole === 'operator') {
+          const alumniData = await fetchAdminCollection<AppState['alumni']>('/api/students/promotions?type=alumni');
+          if (isMountedRef.current && Array.isArray(alumniData)) {
+            useAppStore.setState({ alumni: alumniData });
+          }
+        }
+      })();
 
-        const alumniRef = ref(database, 'administrativeOperations/alumni/records');
-        const unsubAlumni = onValue(alumniRef, (snap) => {
-          if (!isMountedRef.current) return;
-          const raw = snap.val();
-          const list = !raw ? [] : Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
-          useAppStore.setState({ alumni: list as AppState['alumni'] });
-        });
-        unsubs.push(unsubAlumni);
-
-        const mutationsRef = ref(database, 'administrativeOperations/mutations/records');
-        const unsubMutations = onValue(mutationsRef, (snap) => {
-          if (!isMountedRef.current) return;
-          const raw = snap.val();
-          const list = !raw ? [] : Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
-          useAppStore.setState({ mutations: list as AppState['mutations'] });
-        });
-        unsubs.push(unsubMutations);
-      } catch (adminSyncErr) {
-        console.warn('[Sync] Administrative listener warning:', adminSyncErr);
-      }
+      unsubs.push(() => controller.abort());
     }
 
     return () => {

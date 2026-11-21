@@ -114,9 +114,12 @@ export async function POST(request: NextRequest) {
           return apiError(`Akses ditolak: Guru kelas hanya boleh mengajukan usulan untuk rombel kelas ${auth.session.assignedClass}.`, undefined, 403);
         }
 
-        // Wajib gunakan identitas otentik dari sesi server
+        // Wajib gunakan identitas otentik dari sesi server dan paksa status awal selalu 'pending'
         parsed.data.submittedByUid = auth.session?.uid || 'unknown';
         parsed.data.submittedBy = auth.session?.name || 'Guru Kelas';
+        parsed.data.status = 'pending';
+        delete parsed.data.reviewedBy;
+        delete parsed.data.reviewedAt;
 
         if (parsed.data.students.length > 100) {
           return apiError('Jumlah siswa dalam proposal maksimal 100 orang.', undefined, 400);
@@ -232,10 +235,11 @@ export async function POST(request: NextRequest) {
         }
 
         const reviewer = auth.session?.name || 'Superuser';
+        const safeNotes = typeof notes === 'string' ? notes.slice(0, 1000) : '';
         proposal.status = 'rejected';
         proposal.reviewedBy = reviewer;
         proposal.reviewedAt = new Date().toISOString();
-        proposal.notes = notes || '';
+        proposal.notes = safeNotes;
         await saveProposalDAL(proposal);
         return apiSuccess(proposal);
       }

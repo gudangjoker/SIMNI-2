@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { requireAuth } from '@/lib/auth/server-session';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
+import { checkContentLength, MAX_JSON_BODY_BYTES } from '@/lib/security/request-size';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -11,6 +12,9 @@ const ExcelExportPayloadSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const sizeError = checkContentLength(req, MAX_JSON_BODY_BYTES);
+  if (sizeError) return sizeError;
+
   try {
     const auth = await requireAuth(req);
     if (auth.error) {

@@ -10,6 +10,7 @@ import { getStudentsDAL } from '@/lib/dal/students-dal';
 import { logAuditEvent } from '@/lib/audit/audit-service';
 import { getOrGenerateCorrelationId } from '@/lib/security/correlation';
 import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
+import { checkContentLength, MAX_JSON_BODY_BYTES } from '@/lib/security/request-size';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +50,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const sizeError = checkContentLength(request, MAX_JSON_BODY_BYTES);
+  if (sizeError) return sizeError;
+
   const auth = await requireAuth(request);
   if (auth.error || !auth.session) {
     return apiError(auth.error || 'Autentikasi gagal.', undefined, auth.status || 401);

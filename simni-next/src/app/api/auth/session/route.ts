@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSignedSessionToken, verifySignedSessionToken } from '@/lib/auth/session-token';
+import { requireAuth } from '@/lib/auth/server-session';
 import { getAccountsDAL } from '@/lib/dal/accounts-dal';
 import { workspaceIdForClass, workspaceIdForSpecialist } from '@/lib/auth/workspace-registry';
 import { toSafeUserDTO } from '@/lib/security/dto';
@@ -144,11 +145,12 @@ export async function POST(req: NextRequest) {
         ? 'ws_admin'
         : workspaceIdForClass(matchedUser.assignedClass);
 
-    // Sync custom claims to Firebase Auth for downstream rules verification when service account is configured
+    // Sync custom claims to Firebase Auth for downstream rules verification
+    // Always target the cryptographically verified Firebase Auth UID (uid from decodedToken)
     if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY || process.env.NODE_ENV === 'test') {
       try {
         const { adminAuth } = getFirebaseAdmin();
-        await adminAuth.setCustomUserClaims(matchedUser.uid, {
+        await adminAuth.setCustomUserClaims(uid, {
           role: matchedUser.role,
           workspaceId: wsId,
           assignedClass: matchedUser.assignedClass,
@@ -160,10 +162,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const effectiveUser: UserSession = {
+      ...matchedUser,
+      uid
+    };
+
     // Sign session token (8 hours = 28800s, using authoritative sessionVersion from DAL)
     const sessionVersion = matchedUser.sessionVersion ?? 1;
-    const signedToken = await createSignedSessionToken(matchedUser, wsId, 28800, sessionVersion);
-    const safeUser = toSafeUserDTO(matchedUser);
+    const signedToken = await createSignedSessionToken(effectiveUser, wsId, 28800, sessionVersion);
+    const safeUser = toSafeUserDTO(effectiveUser);
 
     const requestId = getOrGenerateCorrelationId(req);
     await logAuditEvent({
@@ -199,17 +206,12 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const sessionCookie = req.cookies.get('simni_session');
-    if (!sessionCookie?.value) {
-      return apiError('Sesi tidak ditemukan.', undefined, 401);
+    const auth = await requireAuth(req);
+    if (auth.error || !auth.session) {
+      return apiError(auth.error || 'Sesi tidak sah atau telah kedaluwarsa.', undefined, auth.status || 401);
     }
 
-    const verified = await verifySignedSessionToken(sessionCookie.value.trim());
-    if (!verified) {
-      return apiError('Sesi tidak sah atau telah kedaluwarsa.', undefined, 401);
-    }
-
-    return apiSuccess(toSafeUserDTO(verified));
+    return apiSuccess(toSafeUserDTO(auth.session));
   } catch (err: unknown) {
     return apiError('Gagal memverifikasi sesi.', err instanceof Error ? err.message : undefined, 500);
   }

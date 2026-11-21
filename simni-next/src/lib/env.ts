@@ -27,20 +27,20 @@ const isServer = typeof window === 'undefined';
 function validateEnv() {
   const currentEnv = {
     NEXT_PUBLIC_FIREBASE_API_KEY:
-      process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyBFA_-C90fP9vh6fbIfJaGSab-ctQxzJf0',
+      process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyBaMzTXxsg6acwxDwCWbj2PrGLKtXroeow',
     NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:
-      process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'admin-kelas-3a.firebaseapp.com',
+      process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'simni-pro-app.firebaseapp.com',
     NEXT_PUBLIC_FIREBASE_DATABASE_URL:
       process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
       'https://simni-pro-app-default-rtdb.asia-southeast1.firebasedatabase.app',
     NEXT_PUBLIC_FIREBASE_PROJECT_ID:
-      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'admin-kelas-3a',
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'simni-pro-app',
     NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:
-      process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'admin-kelas-3a.firebasestorage.app',
+      process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'simni-pro-app.firebasestorage.app',
     NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:
-      process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '618633503047',
+      process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '380331779077',
     NEXT_PUBLIC_FIREBASE_APP_ID:
-      process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '1:618633503047:web:43ac72d77a93d2b97a2c62',
+      process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '1:380331779077:web:50f24178bcc5ffd0c7286c',
     NEXT_PUBLIC_MOCK_DATABASE: process.env.NEXT_PUBLIC_MOCK_DATABASE || 'false',
     FIREBASE_SERVICE_ACCOUNT_KEY: isServer ? process.env.FIREBASE_SERVICE_ACCOUNT_KEY : undefined,
     SESSION_SECRET: isServer ? process.env.SESSION_SECRET : undefined,

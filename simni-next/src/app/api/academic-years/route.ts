@@ -35,7 +35,16 @@ export async function GET(req: NextRequest) {
         auth.session?.role !== 'operator'
       ) {
         if (auth.session?.role === 'guru_kelas' && auth.session.assignedClass) {
-          const currentStudents = await getStudentsDAL(auth.session.assignedClass, '2026-2027');
+          const requestedYear = searchParams.get('academicYear');
+          let targetYear = '2026-2027';
+          if (requestedYear && /^\d{4}-\d{4}$/.test(requestedYear)) {
+            targetYear = requestedYear;
+          } else {
+            const yearsList = await getAcademicYearsDAL();
+            const activeYear = yearsList.find((y) => y.status === 'active');
+            if (activeYear?.id) targetYear = activeYear.id;
+          }
+          const currentStudents = await getStudentsDAL(auth.session.assignedClass, targetYear);
           if (!currentStudents[studentNisn]) {
             return apiError('Akses ditolak: Siswa ini bukan anggota rombel kelas Anda.', undefined, 403);
           }

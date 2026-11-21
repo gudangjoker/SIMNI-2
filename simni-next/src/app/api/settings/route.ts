@@ -1,12 +1,12 @@
 import { NextRequest } from 'next/server';
 import { getSchoolSettingsDAL, saveSchoolSettingsDAL } from '@/lib/dal/settings-dal';
-import { getAccountsDAL, saveAccountsDAL } from '@/lib/dal/accounts-dal';
 import { SchoolSettingsSchema } from '@/lib/validations/settings-schema';
 import { ClassIdSchema, AcademicYearParamSchema } from '@/lib/validations/common-schema';
-import { requireAuth, _clearAccountsCacheForTesting } from '@/lib/auth/server-session';
+import { requireAuth, invalidateAccountsCache } from '@/lib/auth/server-session';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { toSafeSchoolSettingsDTO } from '@/lib/security/dto';
-import { DalError, dalSet, dalUpdate } from '@/lib/dal/core';
+import { DalError, dalSet, dalUpdate, dalTransactionAdministrative } from '@/lib/dal/core';
+import { UserSession } from '@/types/auth';
 import { withIdempotency } from '@/lib/security/idempotency';
 import { canReadClass, canWriteClass } from '@/lib/auth/access-policy';
 import { checkContentLength, MAX_BATCH_GRADES_BYTES } from '@/lib/security/request-size';
@@ -64,11 +64,16 @@ export async function POST(request: NextRequest) {
       const body = await request.json();
 
       if (body && body.action === 'restore_class_backup') {
+        // Operator dilarang menimpa nilai, presensi, jurnal, dan catatan kelas
+        if (auth.session?.role === 'operator') {
+          return apiError('Akses ditolak: Operator tidak berwenang memulihkan data akademik kelas (nilai, presensi, jurnal, catatan).', undefined, 403);
+        }
+
         const classIdParsed = ClassIdSchema.safeParse(body.classId || body.payload?.classId);
         const yearParsed = AcademicYearParamSchema.safeParse(
           body.academicYear || body.payload?.academicYear || '2026-2027'
         );
-        if (!classIdParsed.success || !yearParsed.success || !body.payload?.data) {
+        if (!classIdParsed.success || !yearParsed.success || !body.payload?.data || typeof body.payload.data !== 'object') {
           return apiError('Parameter pemulihan cadangan kelas tidak valid.', undefined, 400);
         }
 
@@ -81,34 +86,71 @@ export async function POST(request: NextRequest) {
           return apiError('Akses ditolak: Anda tidak berwenang memulihkan cadangan kelas ini.', undefined, 403);
         }
 
+        const SAFE_COLLECTION_KEY = /^[a-zA-Z0-9_-]{1,120}$/;
+        const validateCollectionObject = (obj: unknown, label: string): Record<string, unknown> | null => {
+          if (obj === undefined || obj === null) return null;
+          if (typeof obj !== 'object' || Array.isArray(obj)) {
+            throw new Error(`INVALID_BACKUP_PAYLOAD: Koleksi '${label}' harus berupa objek.`);
+          }
+          const rec = obj as Record<string, unknown>;
+          for (const key of Object.keys(rec)) {
+            if (!SAFE_COLLECTION_KEY.test(key)) {
+              throw new Error(`INVALID_BACKUP_PAYLOAD: Key tidak valid pada koleksi '${label}'.`);
+            }
+          }
+          return rec;
+        };
+
+        let studentsObj: Record<string, unknown> | null;
+        let presensiObj: Record<string, unknown> | null;
+        let mapelTPObj: Record<string, unknown> | null;
+        let nilaiTPObj: Record<string, unknown> | null;
+        let jurnalObj: Record<string, unknown> | null;
+        let catatanObj: Record<string, unknown> | null;
+        let dokumenObj: Record<string, unknown> | null;
+        let jadwalObj: Record<string, unknown> | null;
+        try {
+          studentsObj = validateCollectionObject(data.students, 'students');
+          presensiObj = validateCollectionObject(data.presensi, 'presensi');
+          mapelTPObj = validateCollectionObject(data.mapelTP, 'mapelTP');
+          nilaiTPObj = validateCollectionObject(data.nilaiTP, 'nilaiTP');
+          jurnalObj = validateCollectionObject(data.jurnal, 'jurnal');
+          catatanObj = validateCollectionObject(data.catatan, 'catatan');
+          dokumenObj = validateCollectionObject(data.dokumen, 'dokumen');
+          jadwalObj = validateCollectionObject(data.jadwal, 'jadwal');
+        } catch (validationErr) {
+          const msg = validationErr instanceof Error ? validationErr.message.replace('INVALID_BACKUP_PAYLOAD: ', '') : 'Payload cadangan tidak valid.';
+          return apiError(msg, undefined, 400);
+        }
+
         if (mode === 'overwrite') {
           await Promise.all([
-            dalSet('Siswa', data.students || {}, classId, academicYear),
-            dalSet('Presensi', data.presensi || {}, classId, academicYear),
-            dalSet('Mapel_TP', data.mapelTP || {}, classId, academicYear),
-            dalSet('Nilai_TP', data.nilaiTP || {}, classId, academicYear),
-            dalSet('Jurnal', data.jurnal || {}, classId, academicYear),
-            dalSet('Catatan', data.catatan || {}, classId, academicYear),
-            data.dokumen ? dalSet('Dokumen', data.dokumen, classId, academicYear) : Promise.resolve(true),
-            data.jadwal ? dalSet('Jadwal', data.jadwal, classId, academicYear) : Promise.resolve(true)
+            dalSet('Siswa', studentsObj || {}, classId, academicYear),
+            dalSet('Presensi', presensiObj || {}, classId, academicYear),
+            dalSet('Mapel_TP', mapelTPObj || {}, classId, academicYear),
+            dalSet('Nilai_TP', nilaiTPObj || {}, classId, academicYear),
+            dalSet('Jurnal', jurnalObj || {}, classId, academicYear),
+            dalSet('Catatan', catatanObj || {}, classId, academicYear),
+            dokumenObj ? dalSet('Dokumen', dokumenObj, classId, academicYear) : Promise.resolve(true),
+            jadwalObj ? dalSet('Jadwal', jadwalObj, classId, academicYear) : Promise.resolve(true)
           ]);
         } else {
           const logicalUpdates: Record<string, unknown> = {};
-          const addCollectionUpdates = (logicalPrefix: string, obj: unknown) => {
-            if (obj && typeof obj === 'object') {
-              for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+          const addCollectionUpdates = (logicalPrefix: string, obj: Record<string, unknown> | null) => {
+            if (obj) {
+              for (const [k, v] of Object.entries(obj)) {
                 logicalUpdates[`${logicalPrefix}/${k}`] = v;
               }
             }
           };
-          addCollectionUpdates('Siswa', data.students);
-          addCollectionUpdates('Presensi', data.presensi);
-          addCollectionUpdates('Mapel_TP', data.mapelTP);
-          addCollectionUpdates('Nilai_TP', data.nilaiTP);
-          addCollectionUpdates('Jurnal', data.jurnal);
-          addCollectionUpdates('Catatan', data.catatan);
-          addCollectionUpdates('Dokumen', data.dokumen);
-          addCollectionUpdates('Jadwal', data.jadwal);
+          addCollectionUpdates('Siswa', studentsObj);
+          addCollectionUpdates('Presensi', presensiObj);
+          addCollectionUpdates('Mapel_TP', mapelTPObj);
+          addCollectionUpdates('Nilai_TP', nilaiTPObj);
+          addCollectionUpdates('Jurnal', jurnalObj);
+          addCollectionUpdates('Catatan', catatanObj);
+          addCollectionUpdates('Dokumen', dokumenObj);
+          addCollectionUpdates('Jadwal', jadwalObj);
 
           if (Object.keys(logicalUpdates).length > 0) {
             await dalUpdate(logicalUpdates, classId, academicYear);
@@ -146,23 +188,29 @@ export async function POST(request: NextRequest) {
         try {
           const session = auth.session;
           const newName = parsed.data.settings.wali_kelas.trim();
-          const accounts = await getAccountsDAL();
           let changed = false;
-          const nextAccounts = accounts.map((acc) => {
-            const isMatch =
-              acc.uid === session.uid ||
-              (Boolean(session.email) &&
-                Boolean(acc.email) &&
-                acc.email.toLowerCase() === session.email.toLowerCase());
-            if (isMatch && acc.name !== newName) {
-              changed = true;
-              return { ...acc, name: newName };
-            }
-            return acc;
+          await dalTransactionAdministrative<UserSession[] | Record<string, UserSession>>('accounts/users', (current) => {
+            const list = !current
+              ? []
+              : Array.isArray(current)
+              ? current.filter(Boolean)
+              : Object.values(current).filter(Boolean);
+            if (list.length === 0) return current ?? undefined;
+            return list.map((acc) => {
+              const isMatch =
+                acc.uid === session.uid ||
+                (Boolean(session.email) &&
+                  Boolean(acc.email) &&
+                  acc.email.toLowerCase() === session.email.toLowerCase());
+              if (isMatch && acc.name !== newName) {
+                changed = true;
+                return { ...acc, name: newName };
+              }
+              return acc;
+            });
           });
           if (changed) {
-            await saveAccountsDAL(nextAccounts);
-            _clearAccountsCacheForTesting();
+            invalidateAccountsCache();
           }
         } catch (syncNameErr) {
           console.warn('[Settings API] Gagal menyinkronkan nama profil guru ke akun:', syncNameErr);

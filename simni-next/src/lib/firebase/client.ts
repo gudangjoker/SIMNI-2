@@ -4,7 +4,6 @@ import { getAuth, Auth, setPersistence, browserLocalPersistence } from 'firebase
 import { firebaseConfig } from './config';
 
 let app: FirebaseApp;
-let dbApp: FirebaseApp;
 let database: Database;
 let auth: Auth;
 
@@ -23,22 +22,8 @@ export function getFirebaseClient() {
     auth = getAuth(app);
   }
 
-  if (process.env.NODE_ENV === 'test' || !firebaseConfig.databaseURL?.includes('simni-pro-app')) {
-    database = getDatabase(app);
-  } else {
-    const existingDbApp = existingApps.find((a) => a.name === 'simni-pro-db');
-    dbApp =
-      existingDbApp ||
-      initializeApp(
-        {
-          apiKey: 'AIzaSyBaMzTXxsg6acwxDwCWbj2PrGLKtXroeow',
-          projectId: 'simni-pro-app',
-          databaseURL: firebaseConfig.databaseURL
-        },
-        'simni-pro-db'
-      );
-    database = getDatabase(dbApp);
-  }
+  // Unified Firebase project (simni-pro-app): Auth and RTDB share the exact same authenticated app instance
+  database = getDatabase(app);
 
   return { app, database, auth };
 }

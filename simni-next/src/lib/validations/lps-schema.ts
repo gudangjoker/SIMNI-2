@@ -20,7 +20,7 @@ export const LPSTemplateSchema = z.object({
 });
 
 export const LPSReportSchema = z.object({
-  id: z.string().min(1).max(64),
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, 'ID laporan LPS tidak valid'),
   period: z.enum(['lps_mid_s1', 'blp_final_s1', 'lps_mid_s2', 'blp_final_s2']),
   status: z.enum(['draft', 'final']),
   hash: z.string().max(128).optional(),

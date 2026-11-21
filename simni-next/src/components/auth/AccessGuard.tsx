@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useSyncExternalStore } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAppStore } from '@/stores/app-store';
 import { isRouteAllowed } from '@/lib/auth/access-policy';
@@ -19,17 +19,23 @@ export const AccessGuard: React.FC<AccessGuardProps> = ({ children }) => {
   const currentUser = useAppStore((state) => state.currentUser);
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
+  const isPublicRoute = ['/login', '/register', '/forgot-password', '/favicon.ico', '/offline'].some((p) => pathname.startsWith(p)) || pathname === '/';
+
+  useEffect(() => {
+    if (mounted && !isPublicRoute && !currentUser) {
+      router.replace('/login');
+    }
+  }, [mounted, isPublicRoute, currentUser, router]);
+
   if (!mounted) {
     return <div className="min-h-screen bg-slate-50 dark:bg-black flex items-center justify-center" />;
   }
 
-  const isPublicRoute = ['/login', '/register', '/forgot-password', '/favicon.ico', '/offline'].some((p) => pathname.startsWith(p)) || pathname === '/';
   if (isPublicRoute) {
     return <>{children}</>;
   }
 
   if (!currentUser) {
-    router.replace('/login');
     return null;
   }
 

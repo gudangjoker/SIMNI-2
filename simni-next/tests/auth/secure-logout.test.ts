@@ -9,6 +9,14 @@ vi.mock('@/lib/sync/mutation-queue', () => ({
   },
 }));
 
+const mockSignOut = vi.fn().mockResolvedValue(undefined);
+
+vi.mock('@/lib/firebase/client', () => ({
+  getFirebaseClient: () => ({
+    auth: { signOut: mockSignOut },
+  }),
+}));
+
 vi.mock('@/lib/cache/idb', () => ({
   STORES: {
     SNAPSHOTS: 'snapshots',
@@ -113,10 +121,17 @@ describe('Auth Layer: Secure Logout (secure-logout.ts)', () => {
     // 2. CacheStorage dibersihkan
     expect(mockCacheDelete).toHaveBeenCalledTimes(2);
 
-    // 3. LocalStorage & SessionStorage dibersihkan
+    // 3. LocalStorage & SessionStorage dibersihkan (termasuk PII cache)
     expect(window.localStorage.removeItem).toHaveBeenCalledWith('simni_current_user');
     expect(window.localStorage.removeItem).toHaveBeenCalledWith('simni_academic_year');
+    expect(window.localStorage.removeItem).toHaveBeenCalledWith('simni_accounts');
+    expect(window.localStorage.removeItem).toHaveBeenCalledWith('simni_student_proposals');
+    expect(window.localStorage.removeItem).toHaveBeenCalledWith('simni_alumni_records');
+    expect(window.localStorage.removeItem).toHaveBeenCalledWith('simni_mutation_records');
     expect(window.sessionStorage.clear).toHaveBeenCalled();
+
+    // 4. Firebase Auth client persistence diputus
+    expect(mockSignOut).toHaveBeenCalled();
 
     // 4. Server session cookie dihapus via API & client cookie fallback direset
     expect(global.fetch).toHaveBeenCalledWith('/api/auth/session', { method: 'DELETE' });

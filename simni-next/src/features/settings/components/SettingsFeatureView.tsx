@@ -61,7 +61,19 @@ export default function SettingsFeatureView() {
   const [nuptk, setNuptk] = useState(settings.nuptk_wali_kelas || '');
   const [isSaving, setIsSaving] = useState(false);
 
-  React.useEffect(() => {
+  const settingsSyncKey = [
+    activeKelas,
+    settings.nama_sekolah || '',
+    settings.nama_yayasan || '',
+    settings.tahun_pelajaran || '',
+    settings.kepala_sekolah || '',
+    settings.nuks_kepala_sekolah || '',
+    settings.wali_kelas || currentUser?.name || '',
+    settings.nuptk_wali_kelas || ''
+  ].join('|');
+  const [prevSyncKey, setPrevSyncKey] = useState(settingsSyncKey);
+  if (settingsSyncKey !== prevSyncKey) {
+    setPrevSyncKey(settingsSyncKey);
     setNamaSekolah(settings.nama_sekolah || '');
     setNamaYayasan(settings.nama_yayasan || '');
     setTahunPelajaran(settings.tahun_pelajaran || '');
@@ -69,17 +81,7 @@ export default function SettingsFeatureView() {
     setNuks(settings.nuks_kepala_sekolah || '');
     setWaliKelas(settings.wali_kelas || currentUser?.name || '');
     setNuptk(settings.nuptk_wali_kelas || '');
-  }, [
-    activeKelas,
-    settings.nama_sekolah,
-    settings.nama_yayasan,
-    settings.tahun_pelajaran,
-    settings.kepala_sekolah,
-    settings.nuks_kepala_sekolah,
-    settings.wali_kelas,
-    settings.nuptk_wali_kelas,
-    currentUser?.name
-  ]);
+  }
 
   // Local Class Restore State
   const [isClassRestoreModalOpen, setIsClassRestoreModalOpen] = useState(false);

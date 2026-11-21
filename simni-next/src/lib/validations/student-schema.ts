@@ -10,7 +10,12 @@ export const StudentSchema = z.object({
   Panggilan: z.string().max(50).optional(),
   Kelas: ClassIdSchema,
   Kelompok: z.string().max(100).optional(),
-  foto: z.string().url('URL foto tidak valid').optional().or(z.literal('')),
+  foto: z
+    .string()
+    .url('URL foto tidak valid')
+    .regex(/^https:\/\//, 'URL foto wajib menggunakan HTTPS')
+    .optional()
+    .or(z.literal('')),
   foto_public_id: z.string().optional(),
   status: StudentStatusSchema.optional(),
   alasanMutasi: z.string().max(500).optional(),
@@ -27,8 +32,10 @@ export const StudentPromotionItemSchema = z.object({
   keterangan: z.string().max(500).optional()
 });
 
+const SAFE_RECORD_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
+
 export const StudentPromotionProposalSchema = z.object({
-  id: z.string().min(1).max(64),
+  id: z.string().regex(SAFE_RECORD_ID_REGEX, 'Format ID proposal tidak valid'),
   fromClass: ClassIdSchema,
   proposalType: z.enum(['promotion', 'graduation']).optional(),
   submittedBy: z.string().min(1).max(200),
@@ -44,7 +51,7 @@ export const StudentPromotionProposalSchema = z.object({
 });
 
 export const StudentMutationRecordSchema = z.object({
-  id: z.string().min(1).max(64),
+  id: z.string().regex(SAFE_RECORD_ID_REGEX, 'Format ID mutasi tidak valid'),
   nisn: z.string().regex(/^\d{10}$/),
   namaLengkap: z.string().min(1).max(200),
   kelasAsal: ClassIdSchema,
@@ -57,7 +64,7 @@ export const StudentMutationRecordSchema = z.object({
 });
 
 export const AlumniRecordSchema = z.object({
-  id: z.string().min(1).max(64),
+  id: z.string().regex(SAFE_RECORD_ID_REGEX, 'Format ID alumni tidak valid'),
   nisn: z.string().regex(/^\d{10}$/),
   namaLengkap: z.string().min(1).max(200),
   kelasTerakhir: ClassIdSchema,

@@ -17,3 +17,5 @@ F dan D/
 simni-next_backup*/
 *.keystore
 *.jks
+*firebase-adminsdk*.json
+service-account*.json

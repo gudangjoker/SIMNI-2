@@ -58,6 +58,10 @@ export const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => 
         if (cancelled) return;
 
         if (res.ok) {
+          const sessionData = (await res.json().catch(() => null)) as { success?: boolean; data?: typeof currentUser } | null;
+          if (!cancelled && sessionData?.success && sessionData.data) {
+            useAppStore.getState().setCurrentUser(sessionData.data);
+          }
           const counts = await mutationQueue.getCounts();
           if (counts.authRequired > 0 || counts.pending > 0) {
             await mutationQueue.retryAll();

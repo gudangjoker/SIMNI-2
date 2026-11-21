@@ -116,7 +116,16 @@ export async function POST(request: NextRequest) {
         }
 
         const { id, classId, academicYear } = parsed.data;
-        if (!canWriteClass(session, classId, { category: 'journal' })) {
+        if (session.role === 'guru_mapel') {
+          const entries = await getJournalEntriesDAL(classId, academicYear);
+          const existingEntry = entries[id];
+          if (!existingEntry) {
+            return apiError('Entri jurnal tidak ditemukan.', undefined, 404);
+          }
+          if (!canWriteClass(session, classId, { category: 'journal', subject: existingEntry.Mapel })) {
+            return apiError(`Akses ditolak: Anda hanya berwenang menghapus jurnal mata pelajaran Anda di kelas ${classId}.`, undefined, 403);
+          }
+        } else if (!canWriteClass(session, classId, { category: 'journal' })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola jurnal di kelas ${classId}.`, undefined, 403);
         }
 
@@ -158,7 +167,7 @@ export async function POST(request: NextRequest) {
         }
 
         const { key, slot, classId, academicYear } = parsed.data;
-        if (!canWriteClass(session, classId, { category: 'journal' })) {
+        if (!canWriteClass(session, classId, { category: 'journal', subject: slot.Mapel })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola jadwal di kelas ${classId}.`, undefined, 403);
         }
 
@@ -179,7 +188,10 @@ export async function POST(request: NextRequest) {
       }
 
       if (action === 'save_schedule') {
-        const scheduleSchema = z.record(z.string(), ScheduleSlotSchema);
+        if (session.role === 'guru_mapel') {
+          return apiError('Akses ditolak: Guru mapel tidak berwenang menimpa seluruh jadwal kelas.', undefined, 403);
+        }
+        const scheduleSchema = z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/, 'Key jadwal tidak valid'), ScheduleSlotSchema);
         const parsed = scheduleSchema.safeParse(body.schedule);
         const classIdParsed = ClassIdSchema.safeParse(body.classId);
         const yearParsed = AcademicYearParamSchema.safeParse(body.academicYear || '2026-2027');
