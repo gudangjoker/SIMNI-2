@@ -155,7 +155,13 @@ export async function PUT(req: NextRequest | Request) {
       return apiError('Data backup harus memuat setidaknya satu workspace yang valid.', undefined, 400);
     }
 
+    const WORKSPACE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
+    const ALLOWED_TOP_LEVEL_KEYS = new Set(['workspaces', 'administrativeOperations']);
+
     for (const [wsId, wsVal] of Object.entries(workspacesMap)) {
+      if (!WORKSPACE_ID_REGEX.test(wsId)) {
+        return apiError(`ID workspace '${wsId}' tidak valid.`, undefined, 400);
+      }
       if (!wsVal || typeof wsVal !== 'object') {
         return apiError(`Struktur workspace '${wsId}' tidak valid.`, undefined, 400);
       }
@@ -180,30 +186,49 @@ export async function PUT(req: NextRequest | Request) {
 
     const { adminDatabase } = getFirebaseAdmin();
 
-    // 4. Pre-restore snapshot
+    // 4. Pre-restore snapshot (exclude academicArchives & auditLogs to prevent exponential 2^N RTDB growth)
     const preRestoreTimestamp = Date.now();
     const currentSnap = await adminDatabase.ref('/').get();
-    const currentData = currentSnap.val() || {};
+    const rawCurrentData = (currentSnap.val() || {}) as Record<string, unknown>;
+    const sanitizedSnapshotData: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(rawCurrentData)) {
+      if (key !== 'academicArchives' && key !== 'auditLogs') {
+        sanitizedSnapshotData[key] = val;
+      }
+    }
 
     await adminDatabase.ref(`academicArchives/pre_restore_${preRestoreTimestamp}`).set({
       timestamp: preRestoreTimestamp,
       initiatedBy: session.uid,
-      data: currentData,
+      data: sanitizedSnapshotData,
     });
 
-    // 5. Terapkan data baru ke RTDB
+    // 5. Terapkan data baru ke RTDB secara atomik (multi-path update jika tersedia) dengan whitelist top-level keys
+    const updates: Record<string, unknown> = {};
     if (body.data.workspaces && typeof body.data.workspaces === 'object') {
       for (const [wsId, wsVal] of Object.entries(body.data.workspaces as Record<string, unknown>)) {
-        await adminDatabase.ref(`workspaces/${wsId}`).set(wsVal);
+        if (!WORKSPACE_ID_REGEX.test(wsId)) {
+          return apiError(`ID workspace '${wsId}' tidak valid.`, undefined, 400);
+        }
+        updates[`workspaces/${wsId}`] = wsVal;
       }
       for (const [topKey, topVal] of Object.entries(body.data)) {
-        if (topKey !== 'workspaces' && topKey !== 'auditLogs' && topKey !== 'academicArchives') {
-          await adminDatabase.ref(topKey).set(topVal);
+        if (topKey !== 'workspaces' && ALLOWED_TOP_LEVEL_KEYS.has(topKey)) {
+          updates[topKey] = topVal;
         }
       }
     } else {
       for (const [wsId, wsVal] of Object.entries(workspacesMap)) {
-        await adminDatabase.ref(`workspaces/${wsId}`).set(wsVal);
+        updates[`workspaces/${wsId}`] = wsVal;
+      }
+    }
+
+    const rootRef = adminDatabase.ref('/');
+    if (typeof rootRef.update === 'function') {
+      await rootRef.update(updates);
+    } else {
+      for (const [path, val] of Object.entries(updates)) {
+        await adminDatabase.ref(path).set(val);
       }
     }
 

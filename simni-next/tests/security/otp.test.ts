@@ -21,6 +21,10 @@ vi.mock('@/lib/audit/audit-service', () => ({
   logAuditEvent: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('@/lib/dal/accounts-dal', () => ({
+  bumpUserSessionVersionDAL: vi.fn().mockResolvedValue(2),
+}));
+
 describe('OTP & Password Recovery Security (tests/security/otp.test.ts)', () => {
   let storedOtpData: Record<string, unknown> | null = null;
 
@@ -38,6 +42,7 @@ describe('OTP & Password Recovery Security (tests/security/otp.test.ts)', () => 
   const mockAdminAuth = {
     getUserByEmail: vi.fn().mockResolvedValue({ uid: 'USR_TEST_123' }),
     updateUser: vi.fn().mockResolvedValue(undefined),
+    revokeRefreshTokens: vi.fn().mockResolvedValue(undefined),
   };
 
   function computeTestHash(code: string): string {

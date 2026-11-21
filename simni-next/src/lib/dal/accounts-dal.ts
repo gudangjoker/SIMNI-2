@@ -41,6 +41,7 @@ export async function updateUserAssignmentDAL(
         return {
           ...acc,
           assignedClass,
+          sessionVersion: (acc.sessionVersion ?? 1) + 1,
           ...(subject !== undefined ? { subject } : {}),
           ...(assignedGradeLevel !== undefined ? { assignedGradeLevel } : {})
         };
@@ -49,4 +50,31 @@ export async function updateUserAssignmentDAL(
     });
   });
   return true;
+}
+
+export async function bumpUserSessionVersionDAL(target: {
+  uid?: string;
+  email?: string;
+}): Promise<number> {
+  let nextVersion = 2;
+  const normalizedEmail = target.email?.trim().toLowerCase();
+
+  await dalTransactionAdministrative<UserSession[] | Record<string, UserSession>>('accounts/users', (current) => {
+    const normalized = normalizeAccountsList(current);
+    const list = normalized.length > 0 ? normalized : PRESET_ACCOUNTS;
+    return list.map((acc) => {
+      const uidMatch = Boolean(target.uid && acc.uid === target.uid);
+      const emailMatch = Boolean(normalizedEmail && acc.email && acc.email.toLowerCase() === normalizedEmail);
+      if (uidMatch || emailMatch) {
+        nextVersion = (acc.sessionVersion ?? 1) + 1;
+        return {
+          ...acc,
+          sessionVersion: nextVersion
+        };
+      }
+      return acc;
+    });
+  });
+
+  return nextVersion;
 }

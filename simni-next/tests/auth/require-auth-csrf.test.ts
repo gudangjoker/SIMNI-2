@@ -220,5 +220,31 @@ describe('Authorization & CSRF Protection (requireAuth & validateCsrfOrigin)', (
       expect(result.status).toBe(401);
       expect(result.error).toMatch(/Akun dinonaktifkan/);
     });
+
+    it('12. Sesi dengan sessionVersion (sv) lama harus ditolak 401 setelah revokasi sesi', async () => {
+      _clearAccountsCacheForTesting();
+      // Token dikeluarkan saat sv = 1
+      const oldToken = await createSignedSessionToken(activeUser, 'ws_kelas1a', 3600, 1);
+      vi.mocked(cookies).mockResolvedValue({
+        get: vi.fn().mockReturnValue({ value: oldToken }),
+      } as unknown as Awaited<ReturnType<typeof cookies>>);
+
+      // Di DAL, sessionVersion sudah naik menjadi 2 (mis. pasca reset password / ubah assignment)
+      const rotatedAccount: UserSession = {
+        ...activeUser,
+        sessionVersion: 2,
+      };
+      vi.mocked(getAccountsDAL).mockResolvedValue([rotatedAccount]);
+
+      const req = new Request('http://localhost:3000/api/grades', {
+        method: 'GET',
+        headers: { host: 'localhost:3000' },
+      });
+
+      const result = await requireAuth(req);
+      expect(result.session).toBeNull();
+      expect(result.status).toBe(401);
+      expect(result.error).toMatch(/Sesi telah dicabut/);
+    });
   });
 });

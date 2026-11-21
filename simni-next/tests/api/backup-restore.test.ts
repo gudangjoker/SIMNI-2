@@ -74,6 +74,12 @@ describe('Server-Side Backup and Restore API (tests/api/backup-restore.test.ts)'
       workspaces: {
         ws_kelas1a: rtdbStore['workspaces/ws_kelas1a'],
       },
+      academicArchives: {
+        pre_restore_old: { timestamp: 1000, data: { old: true } },
+      },
+      auditLogs: {
+        backup_history: { '1000': { status: 'success' } },
+      },
     };
   });
 
@@ -268,6 +274,10 @@ describe('Server-Side Backup and Restore API (tests/api/backup-restore.test.ts)'
       const snapshotEntry = rtdbStore[snapshotKeys[0]] as Record<string, unknown>;
       expect(snapshotEntry.initiatedBy).toBe('SUPERUSER_UID');
       expect(snapshotEntry.data).toBeDefined();
+      const snapData = snapshotEntry.data as Record<string, unknown>;
+      expect(snapData.workspaces).toBeDefined();
+      expect(snapData.academicArchives).toBeUndefined();
+      expect(snapData.auditLogs).toBeUndefined();
 
       // Verifikasi data baru diterapkan ke workspaces/ws_kelas1a
       expect(rtdbStore['workspaces/ws_kelas1a']).toEqual(targetData.workspaces.ws_kelas1a);

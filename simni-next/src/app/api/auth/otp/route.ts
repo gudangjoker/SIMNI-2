@@ -5,6 +5,8 @@ import { rateLimit } from '@/lib/security/rate-limit';
 import { sendEmail } from '@/lib/email/send-email';
 import { logAuditEvent } from '@/lib/audit/audit-service';
 import { getOrGenerateCorrelationId } from '@/lib/security/correlation';
+import { bumpUserSessionVersionDAL } from '@/lib/dal/accounts-dal';
+import { invalidateAccountsCache } from '@/lib/auth/server-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +33,10 @@ function getOtpRecordPath(email: string, purpose: string): string {
 
 export async function POST(req: NextRequest) {
   try {
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
+    const ip =
+      req.headers.get('x-real-ip')?.trim() ||
+      req.headers.get('x-forwarded-for')?.split(',').pop()?.trim() ||
+      'unknown';
     const body = await req.json();
     const { action, purpose, email, otp, newPassword } = body;
 
@@ -214,7 +219,7 @@ export async function POST(req: NextRequest) {
         return { ...current, attempts: nextAttempts };
       });
 
-      if (!txResult.committed && outcome !== 'ok' && outcome !== 'not_found') {
+      if (!txResult.committed && outcome !== 'not_found') {
         return NextResponse.json(
           { success: false, error: 'Penyimpanan sementara tidak tersedia.' },
           { status: 503 }
@@ -254,6 +259,17 @@ export async function POST(req: NextRequest) {
         try {
           const userRecord = await adminAuth.getUserByEmail(normalizedEmail);
           await adminAuth.updateUser(userRecord.uid, { password: newPassword });
+
+          // Revoke Firebase refresh tokens & bump server sessionVersion so existing sessions are invalidated immediately
+          if (typeof adminAuth.revokeRefreshTokens === 'function') {
+            await adminAuth.revokeRefreshTokens(userRecord.uid);
+          }
+          try {
+            await bumpUserSessionVersionDAL({ uid: userRecord.uid, email: normalizedEmail });
+            invalidateAccountsCache();
+          } catch (svErr) {
+            console.warn('[OTP Reset Password] Gagal menaikkan sessionVersion:', svErr);
+          }
 
           const requestId = getOrGenerateCorrelationId(req);
           await logAuditEvent({

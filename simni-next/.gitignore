@@ -54,4 +54,6 @@ next-env.d.ts
 /*.apk
 /*.aab
 /*.idsig
+*.keystore
+*.jks
 

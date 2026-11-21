@@ -15,3 +15,5 @@ build/
 F dan D/
 
 simni-next_backup*/
+*.keystore
+*.jks

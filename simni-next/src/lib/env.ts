@@ -43,9 +43,7 @@ function validateEnv() {
       process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '1:618633503047:web:43ac72d77a93d2b97a2c62',
     NEXT_PUBLIC_MOCK_DATABASE: process.env.NEXT_PUBLIC_MOCK_DATABASE || 'false',
     FIREBASE_SERVICE_ACCOUNT_KEY: isServer ? process.env.FIREBASE_SERVICE_ACCOUNT_KEY : undefined,
-    SESSION_SECRET: isServer
-      ? process.env.SESSION_SECRET || 'c3d9a1f28b5e40776b12a8435d8e90f23b1234a9c8f0e57281ab65439c0e27f1'
-      : undefined,
+    SESSION_SECRET: isServer ? process.env.SESSION_SECRET : undefined,
     CLOUDINARY_API_KEY: isServer ? process.env.CLOUDINARY_API_KEY : undefined,
     CLOUDINARY_API_SECRET: isServer ? process.env.CLOUDINARY_API_SECRET : undefined,
     CLOUDINARY_CLOUD_NAME: isServer ? process.env.CLOUDINARY_CLOUD_NAME : undefined,

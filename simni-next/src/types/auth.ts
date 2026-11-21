@@ -20,6 +20,7 @@ export interface UserSession {
   subject?: SpecialistSubject;
   assignedGradeLevel?: SpecialistGradeLevel;
   status?: 'active' | 'inactive' | 'pending';
+  sessionVersion?: number;
 }
 
 export interface UserProfile {

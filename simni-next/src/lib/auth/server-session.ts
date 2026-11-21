@@ -2,7 +2,7 @@ import 'server-only';
 import { UserSession, UserRole } from '@/types/auth';
 import { cookies } from 'next/headers';
 import { toSafeUserDTO } from '@/lib/security/dto';
-import { verifySignedSessionToken } from './session-token';
+import { verifySignedSessionToken, SessionTokenPayload } from './session-token';
 import { getAccountsDAL } from '@/lib/dal/accounts-dal';
 
 // Cache for live accounts lookup (TTL: 60s) to re-verify active status and prevent role staleness
@@ -21,11 +21,15 @@ async function getCachedAccounts(): Promise<UserSession[]> {
   return accounts;
 }
 
+export function invalidateAccountsCache(): void {
+  accountsCache = null;
+}
+
 export function _clearAccountsCacheForTesting(): void {
   accountsCache = null;
 }
 
-export async function getServerSession(req?: Request): Promise<UserSession | null> {
+async function getVerifiedSessionToken(req?: Request): Promise<SessionTokenPayload | null> {
   try {
     // 1. Check Request Authorization Bearer Header if present
     if (req) {
@@ -34,7 +38,7 @@ export async function getServerSession(req?: Request): Promise<UserSession | nul
         const raw = authHeader.replace(/^Bearer\s+/i, '').trim();
         const verified = await verifySignedSessionToken(raw);
         if (verified && verified.uid && verified.role) {
-          return toSafeUserDTO(verified as unknown as UserSession);
+          return verified;
         }
       }
     }
@@ -45,7 +49,7 @@ export async function getServerSession(req?: Request): Promise<UserSession | nul
     if (sessionCookie && sessionCookie.value) {
       const verified = await verifySignedSessionToken(sessionCookie.value.trim());
       if (verified && verified.uid && verified.role) {
-        return toSafeUserDTO(verified as unknown as UserSession);
+        return verified;
       }
     }
 
@@ -53,6 +57,12 @@ export async function getServerSession(req?: Request): Promise<UserSession | nul
   } catch {
     return null;
   }
+}
+
+export async function getServerSession(req?: Request): Promise<UserSession | null> {
+  const verified = await getVerifiedSessionToken(req);
+  if (!verified) return null;
+  return toSafeUserDTO(verified as unknown as UserSession);
 }
 
 export function validateCsrfOrigin(req: Request): boolean {
@@ -107,9 +117,10 @@ export async function requireAuth(
     };
   }
 
-  const session = await getServerSession(req);
+  const verifiedToken = await getVerifiedSessionToken(req);
+  const session = verifiedToken ? toSafeUserDTO(verifiedToken as unknown as UserSession) : null;
 
-  if (!session) {
+  if (!session || !verifiedToken) {
     return {
       session: null,
       error: 'Autentikasi gagal: Sesi tidak ditemukan atau telah kedaluwarsa. Silakan login kembali.',
@@ -139,6 +150,15 @@ export async function requireAuth(
       return {
         session: null,
         error: 'Akun dinonaktifkan.',
+        status: 401
+      };
+    }
+
+    const expectedSv = liveAccount.sessionVersion ?? 1;
+    if ((verifiedToken.sv ?? 1) !== expectedSv) {
+      return {
+        session: null,
+        error: 'Sesi telah dicabut karena perubahan keamanan akun. Silakan login kembali.',
         status: 401
       };
     }

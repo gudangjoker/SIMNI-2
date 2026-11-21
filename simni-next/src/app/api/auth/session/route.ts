@@ -75,7 +75,10 @@ async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedTokenIden
  */
 export async function POST(req: NextRequest) {
   try {
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
+    const ip =
+      req.headers.get('x-real-ip')?.trim() ||
+      req.headers.get('x-forwarded-for')?.split(',').pop()?.trim() ||
+      'unknown';
     const limitCheck = await rateLimit(`session_auth_${ip}`, 10, 60);
     if (!limitCheck.allowed) {
       return apiError(`Terlalu banyak percobaan autentikasi. Silakan tunggu ${limitCheck.retryAfterSec} detik.`, undefined, 429);
@@ -157,8 +160,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Sign session token (8 hours = 28800s, session version 1)
-    const signedToken = await createSignedSessionToken(matchedUser, wsId, 28800, 1);
+    // Sign session token (8 hours = 28800s, using authoritative sessionVersion from DAL)
+    const sessionVersion = matchedUser.sessionVersion ?? 1;
+    const signedToken = await createSignedSessionToken(matchedUser, wsId, 28800, sessionVersion);
     const safeUser = toSafeUserDTO(matchedUser);
 
     const requestId = getOrGenerateCorrelationId(req);
