@@ -11,5 +11,18 @@
         "52:D8:DD:02:B4:EC:68:43:2A:96:BB:60:99:E5:62:57:7A:12:65:52:92:72:D0:50:00:83:7E:31:E0:D7:78:4E"
       ]
     }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.use_as_origin"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "id.sch.simni.pro",
+      "sha256_cert_fingerprints": [
+        "52:D8:DD:02:B4:EC:68:43:2A:96:BB:60:99:E5:62:57:7A:12:65:52:92:72:D0:50:00:83:7E:31:E0:D7:78:4E"
+      ]
+    }
   }
 ]

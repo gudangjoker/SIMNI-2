@@ -6,7 +6,11 @@ export const JournalEntrySchema = z.object({
   Jam_Ke: z
     .string()
     .regex(/^[^/.#$[\]\\]{1,50}$/, 'Jam ke mengandung karakter tidak valid'),
-  Mapel: z.string().min(1, 'Mata pelajaran wajib diisi').max(100, 'Mata pelajaran maksimal 100 karakter'),
+  Mapel: z
+    .string()
+    .min(1, 'Mata pelajaran wajib diisi')
+    .max(100, 'Mata pelajaran maksimal 100 karakter')
+    .refine((v) => !/[.#$\[\]\/]/.test(v), 'Nama mapel tidak boleh mengandung karakter terlarang (. # $ [ ] /)'),
   Materi: z.string().min(1, 'Materi pembelajaran wajib diisi').max(4000, 'Materi maksimal 4000 karakter'),
   Keterangan: z.string().max(4000, 'Keterangan maksimal 4000 karakter').default(''),
   Kelas: ClassIdSchema

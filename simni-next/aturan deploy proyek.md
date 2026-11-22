@@ -39,7 +39,7 @@ Dokumen ini menetapkan aturan baku, checklist keamanan, dan tata cara deployment
 > **Solusi 100% Gratis 0 Rupiah Selamanya:**
 > Pisahkan beban komputasi:
 > 1. **Server & Web App (Next.js 16)**: Dideploy ke **Vercel Hobby Plan** (Gratis selamanya, tanpa kartu kredit, kapasitas sangat besar: 100GB bandwidth/bulan).
-> 2. **Database & Autentikasi**: Tetap berada di **Firebase Spark Plan** (`admin-kelas-3a`) yang 100% gratis selamanya (1 GB database, 10 GB download/bulan, security rules sudah aktif).
+> 2. **Database & Autentikasi**: Tetap berada di **Firebase Spark Plan** (`simni-pro-app`) yang 100% gratis selamanya (1 GB database, 10 GB download/bulan, security rules sudah aktif).
 
 ---
 

@@ -11,6 +11,9 @@ import { canReadClass, canWriteClass } from '@/lib/auth/access-policy';
 import { DalError } from '@/lib/dal/core';
 import { withIdempotency } from '@/lib/security/idempotency';
 import { checkContentLength, MAX_JSON_BODY_BYTES } from '@/lib/security/request-size';
+import { logAuditEvent } from '@/lib/audit/audit-service';
+import { getOrGenerateCorrelationId } from '@/lib/security/correlation';
+import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,6 +92,17 @@ export async function POST(request: NextRequest) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola template LPS kelas ${classIdParsed.data}.`, undefined, 403);
         }
         await saveLPSTemplateDAL(parsed.data, classIdParsed.data, yearParsed.data);
+        await logAuditEvent({
+          requestId: getOrGenerateCorrelationId(request),
+          actorUid: auth.session?.uid || 'unknown',
+          actorName: auth.session?.name || 'Unknown',
+          actorRole: auth.session?.role || 'guru_kelas',
+          action: 'LPS_UPDATE',
+          workspaceId: workspaceIdForClass(classIdParsed.data),
+          targetEntity: 'lps_template',
+          targetId: `${parsed.data.reportType}_${yearParsed.data}`,
+          status: 'success'
+        });
         return apiSuccess(parsed.data);
       }
 
@@ -99,10 +113,24 @@ export async function POST(request: NextRequest) {
         if (!parsed.success || !classIdParsed.success || !yearParsed.success) {
           return apiError('Data laporan LPS atau tahun ajaran tidak valid.', undefined, 400);
         }
+        if (parsed.data.studentSnapshot.Kelas !== classIdParsed.data) {
+          return apiError('Kelas pada snapshot siswa tidak cocok dengan kelas target laporan LPS.', undefined, 400);
+        }
         if (!canWriteClass(auth.session, classIdParsed.data, { category: 'lps' })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola laporan LPS kelas ${classIdParsed.data}.`, undefined, 403);
         }
         await saveLPSReportDAL(parsed.data, classIdParsed.data, yearParsed.data);
+        await logAuditEvent({
+          requestId: getOrGenerateCorrelationId(request),
+          actorUid: auth.session?.uid || 'unknown',
+          actorName: auth.session?.name || 'Unknown',
+          actorRole: auth.session?.role || 'guru_kelas',
+          action: 'LPS_UPDATE',
+          workspaceId: workspaceIdForClass(classIdParsed.data),
+          targetEntity: 'lps_report',
+          targetId: parsed.data.id,
+          status: 'success'
+        });
         return apiSuccess(parsed.data);
       }
 

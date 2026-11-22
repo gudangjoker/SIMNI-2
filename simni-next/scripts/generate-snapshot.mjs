@@ -193,7 +193,7 @@ outStream.end(() => {
       fs.unlinkSync(outputFile);
     }
     fs.renameSync(tempOutputFile, outputFile);
-  } catch (err) {
+  } catch {
     // Fallback copy jika rename lintas drive/partisi (jarang terjadi pada root yang sama)
     fs.copyFileSync(tempOutputFile, outputFile);
     fs.unlinkSync(tempOutputFile);

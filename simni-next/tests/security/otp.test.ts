@@ -160,7 +160,7 @@ describe('OTP & Password Recovery Security (tests/security/otp.test.ts)', () => 
   });
 
   describe('Verifikasi OTP (action: verify)', () => {
-    it('4. 6 kali tebakan salah mengunci dan membatalkan OTP (record dihancurkan)', async () => {
+    it('4. 5 kali tebakan salah mengunci dan membatalkan OTP (record dihancurkan)', async () => {
       const realOtp = '839201';
       storedOtpData = {
         codeHash: computeTestHash(realOtp),
@@ -169,8 +169,8 @@ describe('OTP & Password Recovery Security (tests/security/otp.test.ts)', () => 
         expiresAt: Date.now() + 600_000,
       };
 
-      // 5 tebakan salah pertama (attempts 1 s/d 5)
-      for (let i = 1; i <= 5; i++) {
+      // 4 tebakan salah pertama (attempts 1 s/d 4)
+      for (let i = 1; i <= 4; i++) {
         const req = new NextRequest('http://localhost:3000/api/auth/otp', {
           method: 'POST',
           body: JSON.stringify({
@@ -188,8 +188,8 @@ describe('OTP & Password Recovery Security (tests/security/otp.test.ts)', () => 
         expect(data.error).toMatch(/Kode OTP salah/);
       }
 
-      // Tebakan salah ke-6: harus membatalkan kode secara permanen (attempts > 5)
-      const req6 = new NextRequest('http://localhost:3000/api/auth/otp', {
+      // Tebakan salah ke-5: harus membatalkan kode secara permanen (attempts >= 5)
+      const req5 = new NextRequest('http://localhost:3000/api/auth/otp', {
         method: 'POST',
         body: JSON.stringify({
           action: 'verify',
@@ -200,10 +200,10 @@ describe('OTP & Password Recovery Security (tests/security/otp.test.ts)', () => 
         }),
       });
 
-      const res6 = await POST(req6);
-      expect(res6.status).toBe(429);
-      const data6 = await res6.json();
-      expect(data6.error).toMatch(/Batas percobaan salah terlampaui/);
+      const res5 = await POST(req5);
+      expect(res5.status).toBe(429);
+      const data5 = await res5.json();
+      expect(data5.error).toMatch(/Batas percobaan salah terlampaui/);
 
       // Record harus null (dihapus dari basis data)
       expect(storedOtpData).toBeNull();

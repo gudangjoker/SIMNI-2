@@ -11,6 +11,13 @@ const memoryRateLimits = new Map<string, { count: number; resetAt: number }>();
 
 function checkMemoryRateLimit(hashedKey: string, max: number, windowSec: number): RateLimitResult {
   const now = Date.now();
+  if (memoryRateLimits.size > 500) {
+    for (const [k, v] of memoryRateLimits.entries()) {
+      if (now > v.resetAt) {
+        memoryRateLimits.delete(k);
+      }
+    }
+  }
   const windowMs = windowSec * 1000;
   const existing = memoryRateLimits.get(hashedKey);
 

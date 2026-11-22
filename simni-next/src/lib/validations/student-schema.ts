@@ -4,7 +4,7 @@ import { ClassIdSchema } from './common-schema';
 export const StudentStatusSchema = z.enum(['aktif', 'mutasi_keluar', 'lulus']);
 
 export const StudentSchema = z.object({
-  ID_Siswa: z.string().min(1, 'ID Siswa wajib diisi'),
+  ID_Siswa: z.string().min(1, 'ID Siswa wajib diisi').max(64, 'ID Siswa maksimal 64 karakter'),
   NISN: z.string().regex(/^\d{10}$/, 'NISN wajib terdiri tepat dari 10 digit angka numerik'),
   'Nama Lengkap': z.string().min(1, 'Nama lengkap wajib diisi').max(160, 'Nama lengkap maksimal 160 karakter'),
   Panggilan: z.string().max(50).optional(),
@@ -12,11 +12,12 @@ export const StudentSchema = z.object({
   Kelompok: z.string().max(100).optional(),
   foto: z
     .string()
+    .max(500, 'URL foto maksimal 500 karakter')
     .url('URL foto tidak valid')
     .regex(/^https:\/\//, 'URL foto wajib menggunakan HTTPS')
     .optional()
     .or(z.literal('')),
-  foto_public_id: z.string().optional(),
+  foto_public_id: z.string().max(255).optional(),
   status: StudentStatusSchema.optional(),
   alasanMutasi: z.string().max(500).optional(),
   sekolahTujuan: z.string().max(200).optional(),

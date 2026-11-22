@@ -3,6 +3,8 @@ import { assertSafeRtdbPath, resolveDatabasePath } from '@/lib/firebase/paths';
 import { LearningObjectiveSchema, GradeSchema } from '@/lib/validations/grade-schema';
 import { StudentSchema, StudentPromotionProposalSchema } from '@/lib/validations/student-schema';
 import { LPSReportSchema } from '@/lib/validations/lps-schema';
+import { AcademicYearSchema } from '@/lib/validations/academic-year-schema';
+import { JournalEntrySchema } from '@/lib/validations/journal-schema';
 
 describe('RTDB Path Traversal & Schema Injection Defense', () => {
   it('assertSafeRtdbPath menolak segmen .., ., karakter terlarang RTDB, dan path kosong', () => {
@@ -82,6 +84,32 @@ describe('RTDB Path Traversal & Schema Injection Defense', () => {
         'Nama Lengkap': 'Budi',
         Kelas: '3A',
         foto: 'javascript:alert(1)',
+      }).success
+    ).toBe(false);
+
+    expect(
+      AcademicYearSchema.safeParse({
+        id: '../../administrativeOperations/accounts',
+        name: '2026/2027',
+        semester: 1,
+        status: 'active',
+        isLocked: false,
+        startDate: '2026-07-01',
+        endDate: '2027-06-30',
+        version: 1,
+        createdAt: '2026-07-01T00:00:00.000Z',
+        updatedAt: '2026-07-01T00:00:00.000Z',
+      }).success
+    ).toBe(false);
+
+    expect(
+      JournalEntrySchema.safeParse({
+        Tanggal: '2026-11-21',
+        Jam_Ke: '1',
+        Mapel: 'Matematika/../../Siswa',
+        Materi: 'Aljabar',
+        Keterangan: '',
+        Kelas: '3A',
       }).success
     ).toBe(false);
   });

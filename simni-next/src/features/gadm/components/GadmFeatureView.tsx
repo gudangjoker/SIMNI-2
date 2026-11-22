@@ -6,7 +6,7 @@ import { useAppStore } from '@/stores/app-store';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
-import { BookOpen, Sparkles, Download, Copy, Check, FileCheck, Layers, Printer } from 'lucide-react';
+import { Sparkles, Download, Copy, FileCheck, Layers, Printer } from 'lucide-react';
 import { A4PreviewModal } from '@/components/ui/A4PreviewModal';
 
 const DOC_TYPES = [

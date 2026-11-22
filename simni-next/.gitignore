@@ -57,4 +57,5 @@ next-env.d.ts
 /*.idsig
 *.keystore
 *.jks
+SNAPSHOT_CODEBASE.md
 

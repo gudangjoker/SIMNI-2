@@ -39,7 +39,7 @@ const DeleteBodySchema = z.object({
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = await requireAuth(request);
+    const auth = await requireAuth(request, ['superuser', 'kepala_sekolah', 'operator']);
     if (auth.error || !auth.session) {
       return apiError(auth.error || 'Autentikasi gagal.', undefined, auth.status || 401);
     }

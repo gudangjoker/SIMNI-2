@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { BTQRecord } from '@/types/btq';
+import { sanitizeSpreadsheetCell } from '@/lib/utils/sanitize';
 
 export interface BTQExportParams {
   sheetTitle?: string;
@@ -44,7 +45,7 @@ export async function exportBTQToExcel(params: BTQExportParams): Promise<void> {
     // Row 2: Periode
     ws.mergeCells('A2:F2');
     const r2 = ws.getCell('A2');
-    r2.value = params.periode.toUpperCase();
+    r2.value = sanitizeSpreadsheetCell(params.periode.toUpperCase());
     r2.font = { name: 'Calibri', size: 14, bold: true };
     r2.alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(2).height = 18.75;
@@ -98,35 +99,35 @@ export async function exportBTQToExcel(params: BTQExportParams): Promise<void> {
 
       // NAMA SISWA
       const c2 = row.getCell(2);
-      c2.value = rec.nama;
+      c2.value = sanitizeSpreadsheetCell(rec.nama);
       c2.font = { name: 'Calibri', size: 12 };
       c2.alignment = { horizontal: 'left', vertical: 'middle' };
       c2.border = thinBorder;
 
       // KELAS
       const c3 = row.getCell(3);
-      c3.value = rec.kelas;
+      c3.value = sanitizeSpreadsheetCell(rec.kelas);
       c3.font = { name: 'Calibri', size: 11 };
       c3.alignment = { horizontal: 'center', vertical: 'middle' };
       c3.border = thinBorder;
 
       // HANCA TERAKHIR
       const c4 = row.getCell(4);
-      c4.value = rec.hancaTerakhir || '-';
+      c4.value = sanitizeSpreadsheetCell(rec.hancaTerakhir || '-');
       c4.font = { name: 'Calibri', size: 11 };
       c4.alignment = { horizontal: 'center', vertical: 'middle' };
       c4.border = thinBorder;
 
       // NILAI
       const c5 = row.getCell(5);
-      c5.value = rec.nilai && rec.nilai !== '-' ? rec.nilai : '-';
+      c5.value = sanitizeSpreadsheetCell(rec.nilai && rec.nilai !== '-' ? rec.nilai : '-');
       c5.font = { name: 'Calibri', size: 11 };
       c5.alignment = { horizontal: 'center', vertical: 'middle' };
       c5.border = thinBorder;
 
       // GAMBARAN KEMAMPUAN
       const c6 = row.getCell(6);
-      c6.value = rec.gambaranKemampuan || '-';
+      c6.value = sanitizeSpreadsheetCell(rec.gambaranKemampuan || '-');
       c6.font = { name: 'Calibri', size: 10 };
       c6.alignment = { vertical: 'middle', wrapText: true };
       c6.border = thinBorder;

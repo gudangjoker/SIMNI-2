@@ -52,6 +52,7 @@ jobs:
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/release.keystore"
+          chmod 600 "${{ runner.temp }}/release.keystore"
 
       - name: Build Capacitor Release APK
         working-directory: android
@@ -100,3 +101,7 @@ jobs:
             - **`SIMNI-PRO-Capacitor-v2.0.2.apk`** (`id.sch.simni.pro` — Standalone Native WebView + Izin Perangkat Keras Lengkap).
           prerelease: false
           files: output/SIMNI-PRO-Capacitor-v2.0.2.apk
+
+      - name: Cleanup Release Keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/release.keystore"

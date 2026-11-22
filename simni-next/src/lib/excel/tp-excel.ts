@@ -1,7 +1,11 @@
 import ExcelJS from 'exceljs';
 import { LearningObjective } from '@/types/grade';
 import { ClassId } from '@/types/auth';
-import { ALL_MAPEL_LIST, BAB_OPTIONS, REGULAR_CLASSES, SPECIALIST_MAPEL_LIST, getSubjectsForClass } from '../constants/subjects';
+import { BAB_OPTIONS, REGULAR_CLASSES, SPECIALIST_MAPEL_LIST, getSubjectsForClass } from '../constants/subjects';
+import { sanitizeSpreadsheetCell } from '@/lib/utils/sanitize';
+
+const MAX_EXCEL_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_EXCEL_ROWS = 2000;
 
 export interface ParsedTPRecord {
   kode_tp: string;
@@ -245,12 +249,12 @@ export async function exportTPToExcel(options: {
     const row = sheet.getRow(6 + idx);
     row.values = [
       idx + 1,
-      tp.mapel,
-      tp.semester,
-      tp.bab || 'Umum',
-      tp.kode_tp,
-      tp.deskripsi,
-      classId
+      sanitizeSpreadsheetCell(tp.mapel),
+      sanitizeSpreadsheetCell(tp.semester),
+      sanitizeSpreadsheetCell(tp.bab || 'Umum'),
+      sanitizeSpreadsheetCell(tp.kode_tp),
+      sanitizeSpreadsheetCell(tp.deskripsi),
+      sanitizeSpreadsheetCell(classId)
     ];
     row.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
     for (let c = 1; c <= 7; c++) {
@@ -274,6 +278,10 @@ export async function parseTPExcelFile(
   file: File,
   activeClass: ClassId
 ): Promise<ParsedTPResult> {
+  if (file.size > MAX_EXCEL_FILE_BYTES) {
+    throw new Error('Ukuran berkas Excel melebihi batas maksimum 5 MB.');
+  }
+
   const arrayBuffer = await file.arrayBuffer();
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(arrayBuffer);
@@ -282,11 +290,13 @@ export async function parseTPExcelFile(
   const errors: { row: number; sheet: string; message: string }[] = [];
   let totalRows = 0;
 
-  workbook.eachSheet((worksheet, sheetId) => {
+  workbook.eachSheet((worksheet) => {
     const sheetName = worksheet.name;
     let headerRowIdx = -1;
 
     worksheet.eachRow((row, rowNumber) => {
+      if (totalRows >= MAX_EXCEL_ROWS) return;
+
       const rowValues = row.values as unknown[];
       if (!rowValues) return;
 

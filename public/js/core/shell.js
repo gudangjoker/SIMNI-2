@@ -207,6 +207,10 @@
 
             consumeSensitiveURLState();
 
+            function escapeHTML(value) {
+                return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            }
+
             function authError(
                 message
             ) {
@@ -548,17 +552,17 @@
                                     feedback.classList.remove('hidden');
                                     if (res && res.ok) {
                                         feedback.className = 'text-xs p-3.5 rounded-xl border leading-relaxed bg-emerald-500/20 border-emerald-500/40 text-emerald-200';
-                                        feedback.innerHTML = `<i class="fas fa-check-circle mr-1"></i> Tautan reset berhasil dikirim ke <strong>${email}</strong>.<br><span class="opacity-90">Silakan periksa Kotak Masuk atau folder Spam pada email Anda, lalu klik tautan tersebut untuk membuat kata sandi baru.</span>`;
+                                        feedback.innerHTML = `<i class="fas fa-check-circle mr-1"></i> Tautan reset berhasil dikirim ke <strong>${escapeHTML(email)}</strong>.<br><span class="opacity-90">Silakan periksa Kotak Masuk atau folder Spam pada email Anda, lalu klik tautan tersebut untuk membuat kata sandi baru.</span>`;
                                     } else {
                                         feedback.className = 'text-xs p-3.5 rounded-xl border leading-relaxed bg-red-500/20 border-red-500/40 text-red-200';
-                                        feedback.innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i> ${res?.message || 'Gagal mengirim tautan reset. Pastikan email benar.'}`;
+                                        feedback.innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i> ${escapeHTML(res?.message || 'Gagal mengirim tautan reset. Pastikan email benar.')}`;
                                     }
                                 }
                             } catch (err) {
                                 if (feedback) {
                                     feedback.classList.remove('hidden');
                                     feedback.className = 'text-xs p-3.5 rounded-xl border leading-relaxed bg-red-500/20 border-red-500/40 text-red-200';
-                                    feedback.innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i> Terjadi kesalahan: ${err?.message || err}`;
+                                    feedback.innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i> Terjadi kesalahan: ${escapeHTML(err?.message || err)}`;
                                 }
                             } finally {
                                 if (submitBtn) {

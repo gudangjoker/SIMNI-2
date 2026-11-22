@@ -153,4 +153,40 @@ describe('Idempotency Engine (withIdempotency)', () => {
     expect(mockMutationRef.remove).toHaveBeenCalled();
     expect(storedRecord).toBeNull();
   });
+
+  it('6. Pengguna lain (actorUid berbeda) atau endpoint berbeda yang memutar ulang x-mutation-id ditolak 403 tanpa bocor responseBody', async () => {
+    const mutationId = 'MUT_CROSS_USER_LEAK_TEST_01';
+    const secretHandler = vi.fn().mockResolvedValue(
+      NextResponse.json({ success: true, secretInviteCode: 'INV-SECRET-999' })
+    );
+
+    const req1 = new Request('http://localhost:3000/api/accounts', {
+      method: 'POST',
+      headers: { 'x-mutation-id': mutationId },
+    });
+
+    const res1 = await withIdempotency(req1, 'SUPERUSER_01', secretHandler);
+    expect(res1.status).toBe(200);
+
+    // Pengguna lain mencoba replay x-mutation-id yang sama
+    const req2 = new Request('http://localhost:3000/api/accounts', {
+      method: 'POST',
+      headers: { 'x-mutation-id': mutationId },
+    });
+    const attackerHandler = vi.fn();
+    const res2 = await withIdempotency(req2, 'ATTACKER_UID_02', attackerHandler);
+    expect(res2.status).toBe(403);
+    expect(attackerHandler).not.toHaveBeenCalled();
+    const body2 = await res2.json();
+    expect(body2.secretInviteCode).toBeUndefined();
+
+    // Pengguna yang sama mencoba replay x-mutation-id pada endpoint berbeda
+    const req3 = new Request('http://localhost:3000/api/grades', {
+      method: 'POST',
+      headers: { 'x-mutation-id': mutationId },
+    });
+    const res3 = await withIdempotency(req3, 'SUPERUSER_01', attackerHandler);
+    expect(res3.status).toBe(403);
+    expect(attackerHandler).not.toHaveBeenCalled();
+  });
 });

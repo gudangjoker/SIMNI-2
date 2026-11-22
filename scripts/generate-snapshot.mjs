@@ -13,9 +13,6 @@ const nonPublicFiles = [
   'package.json',
   'firebase.json',
   'firebase/database.rules.production.json',
-  'edge/worker.js',
-  'edge/admin-operations.js',
-  'edge/wrangler.jsonc',
   'capacitor.config.json',
   'scripts/build-hosting.mjs',
   'scripts/verify-hosting.mjs'

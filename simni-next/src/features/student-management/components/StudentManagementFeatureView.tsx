@@ -10,29 +10,22 @@ import { useToast } from '@/components/ui/Toast';
 import {
   ShieldCheck,
   Inbox,
-  UserCheck,
   CheckCircle2,
   XCircle,
   Eye,
-  ArrowRight,
-  Shuffle,
-  Users,
-  Calendar,
-  AlertCircle,
   Clock,
-  Sparkles,
   ArrowRightLeft,
   GraduationCap,
   UserMinus,
   Download,
   RefreshCw,
-  FileText,
   Search,
   Award,
   Database
 } from 'lucide-react';
 import { ClassId } from '@/types/auth';
 import { StudentPromotionProposal } from '@/types/student';
+import { escapeCsvCell } from '@/lib/utils/sanitize';
 
 const ALL_CLASSES: ClassId[] = ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B', '5A', '5B', '6A', '6B'];
 
@@ -117,22 +110,24 @@ export default function StudentManagementFeatureView() {
     }
     const headers = ['NISN', 'Nama Lengkap', 'Kelas Terakhir', 'Tahun Kelulusan', 'Tanggal Lulus', 'Diproses Oleh', 'Keterangan'];
     const rows = alumni.map((a) => [
-      `"${a.nisn}"`,
-      `"${a.namaLengkap}"`,
-      `"${a.kelasTerakhir}"`,
-      `"${a.tahunLulus}"`,
-      `"${a.tanggalLulus}"`,
-      `"${a.diprosesOleh}"`,
-      `"${a.keterangan || '-'}"`
+      escapeCsvCell(a.nisn),
+      escapeCsvCell(a.namaLengkap),
+      escapeCsvCell(a.kelasTerakhir),
+      escapeCsvCell(a.tahunLulus),
+      escapeCsvCell(a.tanggalLulus),
+      escapeCsvCell(a.diprosesOleh),
+      escapeCsvCell(a.keterangan || '-')
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvLines = [headers.map((h) => escapeCsvCell(h)).join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob(['\uFEFF' + csvLines], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `Daftar_Alumni_SIMNI_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     toast('Data alumni berhasil diekspor ke CSV.', 'success');
   };
 

@@ -33,6 +33,9 @@ export function getEntityKey(endpoint: string, payload: unknown): string {
   if (typeof payload === 'object' && payload !== null) {
     const p = payload as Record<string, unknown>;
     if (typeof p.id === 'string') return `${endpoint}:${p.id}`;
+    if (typeof p.noteKey === 'string') return `${endpoint}:${p.noteKey}`;
+    if (typeof p.tpId === 'string') return `${endpoint}:${p.tpId}`;
+    if (typeof p.key === 'string') return `${endpoint}:${p.key}`;
     if (typeof p.proposalId === 'string') return `${endpoint}:${p.proposalId}`;
     if (typeof p.nisn === 'string') return `${endpoint}:${p.nisn}`;
     if (typeof p.mutationId === 'string') return `${endpoint}:${p.mutationId}`;
@@ -48,11 +51,25 @@ export function getEntityKey(endpoint: string, payload: unknown): string {
     if (p.student && typeof (p.student as Record<string, unknown>).NISN === 'string') {
       return `${endpoint}:${(p.student as Record<string, unknown>).NISN}`;
     }
-    if (p.note && typeof (p.note as Record<string, unknown>).id === 'string') {
-      return `${endpoint}:${(p.note as Record<string, unknown>).id}`;
+    if (p.note && typeof p.note === 'object') {
+      const noteObj = p.note as Record<string, unknown>;
+      const noteId =
+        noteObj.id ??
+        noteObj.ID_Catatan ??
+        (typeof noteObj.Tanggal === 'string' && typeof noteObj.NISN === 'string'
+          ? `${noteObj.Tanggal}_${noteObj.NISN}`
+          : undefined);
+      if (typeof noteId === 'string') return `${endpoint}:${noteId}`;
     }
-    if (p.entry && typeof (p.entry as Record<string, unknown>).id === 'string') {
-      return `${endpoint}:${(p.entry as Record<string, unknown>).id}`;
+    if (p.entry && typeof p.entry === 'object') {
+      const entryObj = p.entry as Record<string, unknown>;
+      const entryId =
+        entryObj.ID_Jurnal ??
+        entryObj.id ??
+        (typeof entryObj.Tanggal === 'string' && typeof entryObj.Jam_Ke === 'string' && typeof entryObj.Kelas === 'string'
+          ? `JRN_${entryObj.Tanggal}_${entryObj.Jam_Ke}_${entryObj.Kelas}`
+          : undefined);
+      if (typeof entryId === 'string') return `${endpoint}:${entryId}`;
     }
     if (typeof p.classId === 'string' && typeof p.academicYear === 'string') {
       return `${endpoint}:${p.classId}:${p.academicYear}`;
@@ -62,7 +79,7 @@ export function getEntityKey(endpoint: string, payload: unknown): string {
 }
 
 export function isSameUserUid(uidA?: string, uidB?: string): boolean {
-  if (!uidA || !uidB) return true;
+  if (!uidA || !uidB) return false;
   if (uidA === uidB) return true;
   const superuserAliases = new Set(['USR_001', 'aKyL89bhK0VPsZr6xmmEwzZFCZZ2']);
   if (superuserAliases.has(uidA) && superuserAliases.has(uidB)) return true;
@@ -87,6 +104,9 @@ export class IndexedDBMutationQueue {
   private isProcessing = false;
   private listeners: Array<() => void> = [];
   private pendingCount = 0;
+  private currentUid?: string = getCurrentUserUid();
+  private inFlightIds = new Set<string>();
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -101,6 +121,21 @@ export class IndexedDBMutationQueue {
         }
       }) as EventListener);
     }
+  }
+
+  private scheduleRetry(delayMs: number): void {
+    if (typeof window === 'undefined') return;
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+    }
+    const safeDelay = Math.max(100, delayMs);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void this.processQueue();
+      }
+    }, safeDelay);
+    (this.retryTimer as unknown as { unref?: () => void })?.unref?.();
   }
 
   public subscribe(listener: () => void): () => void {
@@ -198,6 +233,9 @@ export class IndexedDBMutationQueue {
   }
 
   private async saveToDb(mutation: QueuedMutation): Promise<void> {
+    if (mutation.status === 'pending' && mutation.nextAttemptAt && mutation.nextAttemptAt > Date.now()) {
+      this.scheduleRetry(mutation.nextAttemptAt - Date.now());
+    }
     const db = await openSIMNIDatabase();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -229,7 +267,7 @@ export class IndexedDBMutationQueue {
     payload: unknown,
     uid?: string
   ): Promise<boolean> {
-    const senderUid = uid || getCurrentUserUid();
+    const senderUid = uid || this.currentUid || getCurrentUserUid();
     const mutationId = `mut_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
     const entityKey = getEntityKey(endpoint, payload);
 
@@ -245,102 +283,107 @@ export class IndexedDBMutationQueue {
       entityKey
     };
 
-    // 1. ALWAYS persist mutation to IndexedDB FIRST (fail-closed integrity)
-    let savedToDb = false;
+    this.inFlightIds.add(mutationId);
     try {
-      await this.saveToDb(mutation);
-      savedToDb = true;
-      await this.refreshCount();
-    } catch (dbErr) {
-      console.error('[MutationQueue] Gagal menyimpan ke IndexedDB:', dbErr);
-    }
-
-    // 2. If online, attempt direct dispatch with Idempotency Key header
-    let directSynced = false;
-    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      // 1. ALWAYS persist mutation to IndexedDB FIRST (fail-closed integrity)
+      let savedToDb = false;
       try {
-        const res = await fetch(endpoint, {
-          method,
-          headers: {
-            'Content-Type': 'application/json',
-            'x-mutation-id': mutationId
-          },
-          body: JSON.stringify(payload)
-        });
+        await this.saveToDb(mutation);
+        savedToDb = true;
+        await this.refreshCount();
+      } catch (dbErr) {
+        console.error('[MutationQueue] Gagal menyimpan ke IndexedDB:', dbErr);
+      }
 
-        if (res.ok) {
-          directSynced = true;
-          // Delete from IndexedDB ONLY after OK response
+      // 2. If online, attempt direct dispatch with Idempotency Key header
+      let directSynced = false;
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+          const res = await fetch(endpoint, {
+            method,
+            headers: {
+              'Content-Type': 'application/json',
+              'x-mutation-id': mutationId
+            },
+            body: JSON.stringify(payload)
+          });
+
+          if (res.ok) {
+            directSynced = true;
+            // Delete from IndexedDB ONLY after OK response
+            if (savedToDb) {
+              await this.deleteFromDb(mutationId);
+              await this.refreshCount();
+            }
+            this.emitNotification('Tersimpan di server', 'success');
+            return true;
+          }
+
+          // Direct dispatch returned non-OK status:
+          if (res.status === 401 || res.status === 403) {
+            mutation.status = 'auth_required';
+            mutation.errorMessage = `Sesi berakhir atau tidak berizin (HTTP ${res.status}). Login ulang untuk sinkronisasi.`;
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('simni-auth-required', { detail: { mutation, status: res.status } })
+              );
+            }
+            this.emitNotification('Sesi berakhir, login ulang untuk melanjutkan sinkronisasi', 'warning');
+          } else if (res.status === 409) {
+            const errData = (await res.json().catch(() => ({}))) as { error?: string };
+            mutation.status = 'conflict';
+            mutation.conflictDetails = errData.error || 'Konflik versi data.';
+            mutation.conflictData = errData;
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('simni-sync-conflict', { detail: { mutation } })
+              );
+            }
+            this.emitNotification('Konflik versi data server terdeteksi', 'warning');
+          } else if (res.status === 400 || res.status === 404 || res.status === 422) {
+            const errData = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+            mutation.status = 'failed';
+            mutation.errorMessage = errData.error || errData.message || `Permintaan ditolak server (HTTP ${res.status})`;
+            this.emitNotification('Tersimpan di perangkat, tinjau di antrean sinkronisasi', 'warning');
+          } else {
+            // 5xx Server Error or unhandled response
+            mutation.retryCount = 1;
+            const delay = calculateBackoffDelay(1);
+            mutation.nextAttemptAt = Date.now() + delay;
+            mutation.errorMessage = `Server bermasalah (HTTP ${res.status}). Akan dicoba ulang otomatis.`;
+            this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
+          }
+
+          // Update IndexedDB record with error/status details without deleting
           if (savedToDb) {
-            await this.deleteFromDb(mutationId);
+            await this.saveToDb(mutation);
             await this.refreshCount();
           }
-          this.emitNotification('Tersimpan di server', 'success');
-          return true;
-        }
-
-        // Direct dispatch returned non-OK status:
-        if (res.status === 401 || res.status === 403) {
-          mutation.status = 'auth_required';
-          mutation.errorMessage = `Sesi berakhir atau tidak berizin (HTTP ${res.status}). Login ulang untuk sinkronisasi.`;
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(
-              new CustomEvent('simni-auth-required', { detail: { mutation, status: res.status } })
-            );
-          }
-          this.emitNotification('Sesi berakhir, login ulang untuk melanjutkan sinkronisasi', 'warning');
-        } else if (res.status === 409) {
-          const errData = (await res.json().catch(() => ({}))) as { error?: string };
-          mutation.status = 'conflict';
-          mutation.conflictDetails = errData.error || 'Konflik versi data.';
-          mutation.conflictData = errData;
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(
-              new CustomEvent('simni-sync-conflict', { detail: { mutation } })
-            );
-          }
-          this.emitNotification('Konflik versi data server terdeteksi', 'warning');
-        } else if (res.status === 400 || res.status === 404 || res.status === 422) {
-          const errData = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-          mutation.status = 'failed';
-          mutation.errorMessage = errData.error || errData.message || `Permintaan ditolak server (HTTP ${res.status})`;
-          this.emitNotification('Tersimpan di perangkat, tinjau di antrean sinkronisasi', 'warning');
-        } else {
-          // 5xx Server Error or unhandled response
+        } catch (err) {
+          console.warn(`[MutationQueue] Direct dispatch failed, queuing to IndexedDB: ${endpoint}`, err);
           mutation.retryCount = 1;
           const delay = calculateBackoffDelay(1);
           mutation.nextAttemptAt = Date.now() + delay;
-          mutation.errorMessage = `Server bermasalah (HTTP ${res.status}). Akan dicoba ulang otomatis.`;
+          mutation.errorMessage = 'Jaringan terputus saat pengiriman. Akan dicoba ulang otomatis.';
+          if (savedToDb) {
+            await this.saveToDb(mutation);
+            await this.refreshCount();
+          }
           this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
         }
-
-        // Update IndexedDB record with error/status details without deleting
-        if (savedToDb) {
-          await this.saveToDb(mutation);
-          await this.refreshCount();
-        }
-      } catch (err) {
-        console.warn(`[MutationQueue] Direct dispatch failed, queuing to IndexedDB: ${endpoint}`, err);
-        mutation.retryCount = 1;
-        const delay = calculateBackoffDelay(1);
-        mutation.nextAttemptAt = Date.now() + delay;
-        mutation.errorMessage = 'Jaringan terputus saat pengiriman. Akan dicoba ulang otomatis.';
-        if (savedToDb) {
-          await this.saveToDb(mutation);
-          await this.refreshCount();
-        }
+      } else {
         this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
       }
-    } else {
-      this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
-    }
 
-    // Return false ONLY when IndexedDB failed AND direct dispatch failed
-    if (!savedToDb && !directSynced) {
-      return false;
-    }
+      // Return false ONLY when IndexedDB failed AND direct dispatch failed
+      if (!savedToDb && !directSynced) {
+        return false;
+      }
 
-    return true;
+      return true;
+    } finally {
+      this.inFlightIds.delete(mutationId);
+    }
   }
 
   /**
@@ -352,7 +395,7 @@ export class IndexedDBMutationQueue {
     method: 'POST' | 'PUT' | 'DELETE' | 'PATCH',
     payload: unknown
   ): Promise<{ status: 'saved' | 'pending' | 'rejected'; error?: string }> {
-    const senderUid = getCurrentUserUid();
+    const senderUid = this.currentUid || getCurrentUserUid();
     const mutationId = `mut_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
     const entityKey = getEntityKey(endpoint, payload);
 
@@ -368,124 +411,129 @@ export class IndexedDBMutationQueue {
       entityKey
     };
 
-    // 1. Simpan ke IndexedDB
-    let savedToDb = false;
+    this.inFlightIds.add(mutationId);
     try {
-      await this.saveToDb(mutation);
-      savedToDb = true;
-      await this.refreshCount();
-    } catch (dbErr) {
-      console.error('[MutationQueue] Gagal menyimpan ke IndexedDB:', dbErr);
-    }
-
-    const isOnline = typeof navigator !== 'undefined' && navigator.onLine;
-
-    // Jika IndexedDB gagal DAN offline -> 'rejected' dengan error "Penyimpanan perangkat gagal"
-    if (!savedToDb && !isOnline) {
-      return { status: 'rejected', error: 'Penyimpanan perangkat gagal' };
-    }
-
-    // Jika offline: tersimpan di IndexedDB, return {status:'pending'}
-    if (!isOnline) {
-      this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
-      return { status: 'pending' };
-    }
-
-    // Jika online: fetch dengan header x-mutation-id
-    try {
-      const res = await fetch(endpoint, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-mutation-id': mutationId
-        },
-        body: payload !== undefined ? JSON.stringify(payload) : undefined
-      });
-
-      if (res.ok) {
-        // res.ok -> hapus dari IndexedDB, return {status:'saved'}
-        if (savedToDb) {
-          await this.deleteFromDb(mutationId);
-          await this.refreshCount();
-        }
-        this.emitNotification('Tersimpan di server', 'success');
-        return { status: 'saved' };
+      // 1. Simpan ke IndexedDB
+      let savedToDb = false;
+      try {
+        await this.saveToDb(mutation);
+        savedToDb = true;
+        await this.refreshCount();
+      } catch (dbErr) {
+        console.error('[MutationQueue] Gagal menyimpan ke IndexedDB:', dbErr);
       }
 
-      if (res.status === 400 || res.status === 404 || res.status === 422) {
-        // 400/404/422 -> pesan ditampilkan langsung ke pengguna; mutasi dihapus dari antrean agar tidak dikirim ulang otomatis
-        const errData = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-        const serverMsg = errData.error || errData.message || `Permintaan ditolak server (HTTP ${res.status})`;
-        if (savedToDb) {
-          await this.deleteFromDb(mutationId);
-          await this.refreshCount();
-        }
-        return { status: 'rejected', error: serverMsg };
+      const isOnline = typeof navigator !== 'undefined' && navigator.onLine;
+
+      // Jika IndexedDB gagal DAN offline -> 'rejected' dengan error "Penyimpanan perangkat gagal"
+      if (!savedToDb && !isOnline) {
+        return { status: 'rejected', error: 'Penyimpanan perangkat gagal' };
       }
 
-      if (res.status === 401 || res.status === 403) {
-        // 401/403 -> status 'auth_required' (tetap tersimpan), return {status:'pending', error:'Sesi berakhir...'}
-        const authMsg = `Sesi berakhir atau tidak berizin (HTTP ${res.status}). Silakan login ulang.`;
-        mutation.status = 'auth_required';
-        mutation.errorMessage = authMsg;
+      // Jika offline: tersimpan di IndexedDB, return {status:'pending'}
+      if (!isOnline) {
+        this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
+        return { status: 'pending' };
+      }
+
+      // Jika online: fetch dengan header x-mutation-id
+      try {
+        const res = await fetch(endpoint, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-mutation-id': mutationId
+          },
+          body: payload !== undefined ? JSON.stringify(payload) : undefined
+        });
+
+        if (res.ok) {
+          // res.ok -> hapus dari IndexedDB, return {status:'saved'}
+          if (savedToDb) {
+            await this.deleteFromDb(mutationId);
+            await this.refreshCount();
+          }
+          this.emitNotification('Tersimpan di server', 'success');
+          return { status: 'saved' };
+        }
+
+        if (res.status === 400 || res.status === 404 || res.status === 422) {
+          // 400/404/422 -> pesan ditampilkan langsung ke pengguna; mutasi dihapus dari antrean agar tidak dikirim ulang otomatis
+          const errData = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+          const serverMsg = errData.error || errData.message || `Permintaan ditolak server (HTTP ${res.status})`;
+          if (savedToDb) {
+            await this.deleteFromDb(mutationId);
+            await this.refreshCount();
+          }
+          return { status: 'rejected', error: serverMsg };
+        }
+
+        if (res.status === 401 || res.status === 403) {
+          // 401/403 -> status 'auth_required' (tetap tersimpan), return {status:'pending', error:'Sesi berakhir...'}
+          const authMsg = `Sesi berakhir atau tidak berizin (HTTP ${res.status}). Silakan login ulang.`;
+          mutation.status = 'auth_required';
+          mutation.errorMessage = authMsg;
+          if (savedToDb) {
+            await this.saveToDb(mutation);
+            await this.refreshCount();
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('simni-auth-required', { detail: { mutation, status: res.status } })
+            );
+          }
+          this.emitNotification('Sesi berakhir, login ulang untuk melanjutkan sinkronisasi', 'warning');
+          return { status: 'pending', error: authMsg };
+        }
+
+        if (res.status === 409) {
+          // 409 -> 'conflict' (tetap tersimpan), return {status:'rejected', error: pesan server}
+          const errData = (await res.json().catch(() => ({}))) as { error?: string };
+          const conflictMsg = errData.error || 'Konflik versi data server.';
+          mutation.status = 'conflict';
+          mutation.conflictDetails = conflictMsg;
+          mutation.conflictData = errData;
+          if (savedToDb) {
+            await this.saveToDb(mutation);
+            await this.refreshCount();
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('simni-sync-conflict', { detail: { mutation } })
+            );
+          }
+          this.emitNotification('Konflik versi data server terdeteksi', 'warning');
+          return { status: 'rejected', error: conflictMsg };
+        }
+
+        // 5xx -> jadwalkan backoff (sama seperti enqueue), return {status:'pending'}
+        mutation.retryCount = 1;
+        const delay = calculateBackoffDelay(1);
+        mutation.nextAttemptAt = Date.now() + delay;
+        const errorMsg = `Server bermasalah (HTTP ${res.status}). Akan dicoba ulang otomatis.`;
+        mutation.errorMessage = errorMsg;
         if (savedToDb) {
           await this.saveToDb(mutation);
           await this.refreshCount();
         }
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('simni-auth-required', { detail: { mutation, status: res.status } })
-          );
-        }
-        this.emitNotification('Sesi berakhir, login ulang untuk melanjutkan sinkronisasi', 'warning');
-        return { status: 'pending', error: authMsg };
-      }
-
-      if (res.status === 409) {
-        // 409 -> 'conflict' (tetap tersimpan), return {status:'rejected', error: pesan server}
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        const conflictMsg = errData.error || 'Konflik versi data server.';
-        mutation.status = 'conflict';
-        mutation.conflictDetails = conflictMsg;
-        mutation.conflictData = errData;
+        this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
+        return { status: 'pending', error: errorMsg };
+      } catch (networkErr) {
+        // Jaringan -> jadwalkan backoff, return {status:'pending'}
+        console.warn(`[MutationQueue] Submit network error, queuing: ${endpoint}`, networkErr);
+        mutation.retryCount = 1;
+        const delay = calculateBackoffDelay(1);
+        mutation.nextAttemptAt = Date.now() + delay;
+        mutation.errorMessage = 'Jaringan terputus saat pengiriman. Akan dicoba ulang otomatis.';
         if (savedToDb) {
           await this.saveToDb(mutation);
           await this.refreshCount();
         }
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('simni-sync-conflict', { detail: { mutation } })
-          );
-        }
-        this.emitNotification('Konflik versi data server terdeteksi', 'warning');
-        return { status: 'rejected', error: conflictMsg };
+        this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
+        return { status: 'pending', error: 'Koneksi jaringan terputus. Data disimpan di perangkat.' };
       }
-
-      // 5xx -> jadwalkan backoff (sama seperti enqueue), return {status:'pending'}
-      mutation.retryCount = 1;
-      const delay = calculateBackoffDelay(1);
-      mutation.nextAttemptAt = Date.now() + delay;
-      const errorMsg = `Server bermasalah (HTTP ${res.status}). Akan dicoba ulang otomatis.`;
-      mutation.errorMessage = errorMsg;
-      if (savedToDb) {
-        await this.saveToDb(mutation);
-        await this.refreshCount();
-      }
-      this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
-      return { status: 'pending', error: errorMsg };
-    } catch (networkErr) {
-      // Jaringan -> jadwalkan backoff, return {status:'pending'}
-      console.warn(`[MutationQueue] Submit network error, queuing: ${endpoint}`, networkErr);
-      mutation.retryCount = 1;
-      const delay = calculateBackoffDelay(1);
-      mutation.nextAttemptAt = Date.now() + delay;
-      mutation.errorMessage = 'Jaringan terputus saat pengiriman. Akan dicoba ulang otomatis.';
-      if (savedToDb) {
-        await this.saveToDb(mutation);
-        await this.refreshCount();
-      }
-      this.emitNotification('Tersimpan di perangkat, menunggu sinkronisasi', 'info');
-      return { status: 'pending', error: 'Koneksi jaringan terputus. Data disimpan di perangkat.' };
+    } finally {
+      this.inFlightIds.delete(mutationId);
     }
   }
 
@@ -507,32 +555,43 @@ export class IndexedDBMutationQueue {
       // Sort strictly FIFO (oldest timestamp first)
       queue.sort((a, b) => a.timestamp - b.timestamp);
 
-      const currentUid = getCurrentUserUid();
+      const currentUid = this.currentUid || getCurrentUserUid();
+      if (currentUid) {
+        this.currentUid = currentUid;
+      }
       const blockedEntities = new Set<string>();
 
       for (const mut of queue) {
         const entityKey = mut.entityKey || getEntityKey(mut.endpoint, mut.payload);
+
+        // Skip any mutation currently in-flight via direct enqueue/submit
+        if (this.inFlightIds.has(mut.id)) {
+          blockedEntities.add(entityKey);
+          continue;
+        }
 
         // FIFO enforcement: if earlier mutation for this entity failed/unresolved, skip subsequent
         if (blockedEntities.has(entityKey)) {
           continue;
         }
 
+        // Cross-user isolation guard: never replay User A's mutation under User B
+        if (currentUid && mut.uid && !isSameUserUid(mut.uid, currentUid)) {
+          mut.status = 'failed';
+          mut.errorMessage = `Dibuat oleh pengguna (${mut.uid}), tetapi saat ini login sebagai (${currentUid}). Perlu konfirmasi pengguna sebelum membuang.`;
+          await this.saveToDb(mut);
+          blockedEntities.add(entityKey);
+          continue;
+        }
+
         // Handle auth_required
         if (mut.status === 'auth_required') {
-          if (currentUid && mut.uid && isSameUserUid(currentUid, mut.uid)) {
+          if (currentUid && (!mut.uid || isSameUserUid(currentUid, mut.uid))) {
             // Re-logged in by SAME user -> resume!
             mut.status = 'pending';
             mut.uid = currentUid;
             mut.errorMessage = undefined;
             await this.saveToDb(mut);
-          } else if (currentUid && mut.uid && !isSameUserUid(currentUid, mut.uid)) {
-            // Logged in as DIFFERENT user -> mark failed with reason, require user confirmation before discarding
-            mut.status = 'failed';
-            mut.errorMessage = `Dibuat oleh pengguna (${mut.uid}), tetapi saat ini login sebagai (${currentUid}). Perlu konfirmasi pengguna sebelum membuang.`;
-            await this.saveToDb(mut);
-            blockedEntities.add(entityKey);
-            continue;
           } else {
             // Still unauthenticated -> pause entire queue!
             blockedEntities.add(entityKey);
@@ -554,10 +613,12 @@ export class IndexedDBMutationQueue {
 
         // Respect exponential backoff delay
         if (mut.nextAttemptAt && Date.now() < mut.nextAttemptAt) {
+          this.scheduleRetry(mut.nextAttemptAt - Date.now());
           blockedEntities.add(entityKey);
           continue;
         }
 
+        this.inFlightIds.add(mut.id);
         mut.status = 'processing';
         await this.saveToDb(mut);
 
@@ -646,6 +707,8 @@ export class IndexedDBMutationQueue {
           await this.saveToDb(mut);
           blockedEntities.add(entityKey);
           break; // Stop iteration when network drops
+        } finally {
+          this.inFlightIds.delete(mut.id);
         }
       }
 
@@ -660,23 +723,32 @@ export class IndexedDBMutationQueue {
    * Handle re-login: resume mutations if logged in by same user, or mark failed if different user.
    */
   public async onUserLogin(newUid: string): Promise<void> {
+    const previousUid = this.currentUid;
+    this.currentUid = newUid;
     const queue = await this.getAll();
     let hasResumeable = false;
 
     for (const mut of queue) {
-      if (mut.status === 'auth_required') {
-        if (!mut.uid || isSameUserUid(mut.uid, newUid)) {
-          // Same user (or unassigned) -> resume queue
+      if (mut.status === 'auth_required' || mut.status === 'pending') {
+        if (mut.uid && !isSameUserUid(mut.uid, newUid)) {
+          // Different user! Mark failed with reason and require confirmation before discarding
+          mut.status = 'failed';
+          mut.errorMessage = `Dibuat oleh pengguna (${mut.uid}), tetapi saat ini login sebagai (${newUid}). Perlu konfirmasi pengguna sebelum membuang.`;
+          await this.saveToDb(mut);
+        } else if (
+          !mut.uid &&
+          (mut.status !== 'pending' || (previousUid && !isSameUserUid(previousUid, newUid)))
+        ) {
+          mut.status = 'failed';
+          mut.errorMessage = `Mutasi tanpa pemilik tidak dapat dilanjutkan otomatis saat berganti akun ke (${newUid}). Perlu konfirmasi pengguna.`;
+          await this.saveToDb(mut);
+        } else {
+          // Same user (or unassigned pending mutation with no conflicting previous user) -> resume queue
           mut.status = 'pending';
           mut.errorMessage = undefined;
           mut.uid = newUid;
           await this.saveToDb(mut);
           hasResumeable = true;
-        } else {
-          // Different user! Mark failed with reason and require confirmation before discarding
-          mut.status = 'failed';
-          mut.errorMessage = `Dibuat oleh pengguna (${mut.uid}), tetapi saat ini login sebagai (${newUid}). Perlu konfirmasi pengguna sebelum membuang.`;
-          await this.saveToDb(mut);
         }
       }
     }
@@ -694,16 +766,27 @@ export class IndexedDBMutationQueue {
    */
   public async retryMutation(mutationId: string): Promise<void> {
     try {
+      const currentUid = this.currentUid || getCurrentUserUid();
+      if (currentUid) {
+        this.currentUid = currentUid;
+      }
       const queue = await this.getAll();
       const target = queue.find((m) => m.id === mutationId);
       if (target) {
+        if (this.currentUid && target.uid && !isSameUserUid(target.uid, this.currentUid)) {
+          this.emitNotification(
+            `Mutasi ini dibuat oleh pengguna (${target.uid}) dan tidak dapat dicoba ulang oleh (${this.currentUid}).`,
+            'warning'
+          );
+          return;
+        }
         target.status = 'pending';
         target.retryCount = 0;
         target.nextAttemptAt = 0;
         target.errorMessage = undefined;
         await this.saveToDb(target);
         await this.refreshCount();
-        void this.processQueue();
+        await this.processQueue();
       }
     } catch (err) {
       console.error('[MutationQueue] Gagal mencoba ulang mutasi:', err);
@@ -728,8 +811,15 @@ export class IndexedDBMutationQueue {
    */
   public async retryAll(): Promise<void> {
     try {
+      const currentUid = this.currentUid || getCurrentUserUid();
+      if (currentUid) {
+        this.currentUid = currentUid;
+      }
       const queue = await this.getAll();
       for (const target of queue) {
+        if (currentUid && target.uid && !isSameUserUid(target.uid, currentUid)) {
+          continue;
+        }
         if (target.status === 'failed' || target.status === 'conflict' || target.status === 'auth_required') {
           target.status = 'pending';
           target.retryCount = 0;
@@ -739,7 +829,7 @@ export class IndexedDBMutationQueue {
         }
       }
       await this.refreshCount();
-      void this.processQueue();
+      await this.processQueue();
     } catch (err) {
       console.error('[MutationQueue] Gagal mencoba ulang semua antrean:', err);
     }
@@ -753,6 +843,31 @@ export class IndexedDBMutationQueue {
       if (action === 'discard') {
         await this.discardMutation(mutationId);
       } else if (action === 'force') {
+        const currentUid = this.currentUid || getCurrentUserUid();
+        if (currentUid) {
+          this.currentUid = currentUid;
+        }
+        const queue = await this.getAll();
+        const target = queue.find((m) => m.id === mutationId);
+        if (target) {
+          if (this.currentUid && target.uid && !isSameUserUid(target.uid, this.currentUid)) {
+            this.emitNotification(
+              `Mutasi ini dibuat oleh pengguna (${target.uid}) dan tidak dapat dipaksa oleh (${this.currentUid}).`,
+              'warning'
+            );
+            return;
+          }
+          target.conflictDetails = undefined;
+          target.conflictData = undefined;
+          if (typeof target.payload === 'object' && target.payload !== null) {
+            const nextPayload = { ...(target.payload as Record<string, unknown>) };
+            delete nextPayload.expectedVersion;
+            delete nextPayload.expectedUpdatedAt;
+            nextPayload.forceOverwrite = true;
+            target.payload = nextPayload;
+          }
+          await this.saveToDb(target);
+        }
         await this.retryMutation(mutationId);
       }
     } catch (err) {

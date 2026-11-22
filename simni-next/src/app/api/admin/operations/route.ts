@@ -1,5 +1,5 @@
 import { getFirebaseAdmin } from '@/lib/firebase/admin';
-import { requireAuth } from '@/lib/auth/server-session';
+import { requireAuth, invalidateAccountsCache } from '@/lib/auth/server-session';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { isValidWorkspaceId } from '@/lib/auth/workspace-registry';
 import { checkContentLength, MAX_JSON_BODY_BYTES } from '@/lib/security/request-size';
@@ -24,7 +24,9 @@ const AdminOperationSchema = z.discriminatedUnion('action', [
         role: z.enum(['superuser', 'kepala_sekolah', 'operator', 'guru_kelas', 'guru_mapel']),
         assignedClass: z.string().min(1).max(20),
         subject: z.string().max(50).optional(),
-        assignedGradeLevel: z.enum(['1-3', '4-6', 'all']).optional()
+        assignedGradeLevel: z.enum(['1-3', '4-6', 'all']).optional(),
+        status: z.enum(['active', 'pending_approval', 'inactive', 'suspended']).optional(),
+        sessionVersion: z.number().int().positive().optional()
       })
     ).min(1).max(100)
   }),
@@ -70,24 +72,82 @@ export async function POST(req: Request) {
     const { adminDatabase } = getFirebaseAdmin();
 
     const opRef = adminDatabase.ref(`administrativeOperations/${workspaceId}/${operationId}`);
-    const existingSnap = await opRef.get();
-    if (existingSnap.exists()) {
-      return apiError('Operation ID sudah ada atau pernah diproses sebelumnya. Gunakan operationId baru.', undefined, 409);
+    if (typeof opRef.transaction === 'function') {
+      let alreadyExists = false;
+      const txResult = await opRef.transaction((current) => {
+        if (current !== null && current !== undefined) {
+          alreadyExists = true;
+          return; // Abort transaction
+        }
+        return {
+          action,
+          status: 'pending',
+          timestamp: Date.now(),
+          initiatedBy: auth.session?.uid || 'superuser'
+        };
+      });
+      if (alreadyExists || !txResult.committed) {
+        return apiError('Operation ID sudah ada atau pernah diproses sebelumnya. Gunakan operationId baru.', undefined, 409);
+      }
+    } else {
+      const existingSnap = await opRef.get();
+      if (existingSnap.exists()) {
+        return apiError('Operation ID sudah ada atau pernah diproses sebelumnya. Gunakan operationId baru.', undefined, 409);
+      }
+      await opRef.set({
+        action,
+        status: 'pending',
+        timestamp: Date.now(),
+        initiatedBy: auth.session?.uid || 'superuser'
+      });
     }
-
-    // Step 1: Write reservation marker
-    await opRef.set({
-      action,
-      status: 'pending',
-      timestamp: Date.now(),
-      initiatedBy: auth.session?.uid || 'superuser'
-    });
 
     // Step 2: Allowlisted Command Execution
     if (parsed.data.action === 'sync_identity') {
-      const sanitizedAccounts = parsed.data.accounts;
+      const usersRef = adminDatabase.ref('administrativeOperations/accounts/users');
+      const existingUsersSnap = await usersRef.get();
+      const existingRaw = existingUsersSnap.exists() ? existingUsersSnap.val() : null;
+      const existingList: Array<Record<string, unknown>> = Array.isArray(existingRaw)
+        ? existingRaw.filter(Boolean)
+        : existingRaw && typeof existingRaw === 'object'
+        ? Object.values(existingRaw as Record<string, Record<string, unknown>>).filter(Boolean)
+        : [];
+      const existingByUid = new Map<string, Record<string, unknown>>();
+      for (const u of existingList) {
+        if (u && typeof u.uid === 'string') {
+          existingByUid.set(u.uid, u);
+        }
+      }
+
+      const sanitizedAccounts = parsed.data.accounts.map((acc) => {
+        const prev = existingByUid.get(acc.uid);
+        const prevVersion = typeof prev?.sessionVersion === 'number' && prev.sessionVersion >= 1 ? prev.sessionVersion : 1;
+        const incomingVersion = typeof acc.sessionVersion === 'number' && acc.sessionVersion >= 1 ? acc.sessionVersion : prevVersion;
+        const nextStatus =
+          acc.status !== undefined
+            ? acc.status
+            : typeof prev?.status === 'string'
+            ? prev.status
+            : undefined;
+        const assignmentChanged =
+          prev !== undefined &&
+          (prev.role !== acc.role ||
+            prev.assignedClass !== acc.assignedClass ||
+            prev.subject !== acc.subject ||
+            (nextStatus !== undefined && prev.status !== nextStatus));
+        const nextSessionVersion = Math.max(prevVersion, incomingVersion) + (assignmentChanged ? 1 : 0);
+        return {
+          ...acc,
+          sessionVersion: nextSessionVersion,
+          ...(nextStatus !== undefined ? { status: nextStatus } : {})
+        };
+      });
+
       // Single authoritative store for users: administrativeOperations/accounts/users
-      await adminDatabase.ref('administrativeOperations/accounts/users').set(sanitizedAccounts);
+      await usersRef.set(sanitizedAccounts);
+      if (typeof invalidateAccountsCache === 'function') {
+        invalidateAccountsCache();
+      }
     } else if (parsed.data.action === 'archive_academic_year') {
       const { academicYear } = parsed.data;
       const sanitizedYear = academicYear.replace(/\//g, '_');

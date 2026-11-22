@@ -3,6 +3,7 @@ import {
   getJournalEntriesDAL, saveJournalEntryDAL, 
   getScheduleDAL, saveScheduleDAL 
 } from '@/lib/dal/journal-dal';
+import { assertWritableAcademicYear } from '@/lib/dal/academic-year-dal';
 import { JournalEntrySchema, ScheduleSlotSchema } from '@/lib/validations/journal-schema';
 import { ClassIdSchema, AcademicYearParamSchema } from '@/lib/validations/common-schema';
 import { requireAuth } from '@/lib/auth/server-session';
@@ -17,6 +18,11 @@ import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
+
+function normalizeSubject(s: string): string {
+  const upper = s.trim().toUpperCase();
+  return upper === 'PENDIDIKAN AGAMA ISLAM' ? 'PAI' : upper;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -51,6 +57,13 @@ export async function GET(request: NextRequest) {
     }
 
     const data = await getJournalEntriesDAL(classIdParsed.data, academicYear);
+    if (auth.session?.role === 'guru_mapel' && auth.session.subject) {
+      const targetSubj = normalizeSubject(auth.session.subject);
+      const filtered = Object.fromEntries(
+        Object.entries(data).filter(([, entry]) => entry.Mapel && normalizeSubject(entry.Mapel) === targetSubj)
+      );
+      return apiSuccess(filtered);
+    }
     return apiSuccess(data);
   } catch (err: unknown) {
     if (err instanceof DalError) {
@@ -88,6 +101,11 @@ export async function POST(request: NextRequest) {
         if (!canWriteClass(session, parsed.data.Kelas, { category: 'journal', subject: parsed.data.Mapel })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola jurnal di kelas ${parsed.data.Kelas}.`, undefined, 403);
         }
+        try {
+          await assertWritableAcademicYear(yearParsed.data, session.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
+        }
         await saveJournalEntryDAL(parsed.data, yearParsed.data);
         await logAuditEvent({
           requestId: getOrGenerateCorrelationId(request),
@@ -105,7 +123,7 @@ export async function POST(request: NextRequest) {
       if (action === 'delete_entry') {
         const DeleteEntrySchema = z.object({
           action: z.literal('delete_entry'),
-          id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/, 'Format id jurnal tidak valid'),
+          id: z.string().regex(/^[a-zA-Z0-9_ -]{1,120}$/, 'Format id jurnal tidak valid'),
           classId: ClassIdSchema,
           academicYear: AcademicYearParamSchema
         }).strict();
@@ -127,6 +145,12 @@ export async function POST(request: NextRequest) {
           }
         } else if (!canWriteClass(session, classId, { category: 'journal' })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola jurnal di kelas ${classId}.`, undefined, 403);
+        }
+
+        try {
+          await assertWritableAcademicYear(academicYear, session.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${academicYear} telah dikunci/ditutup.`, undefined, 403);
         }
 
         await dalRemove(`Jurnal/${id}`, classId, academicYear);
@@ -167,8 +191,31 @@ export async function POST(request: NextRequest) {
         }
 
         const { key, slot, classId, academicYear } = parsed.data;
+        if (slot.Kelas !== classId) {
+          return apiError('Kelas pada slot jadwal tidak cocok dengan parameter classId.', undefined, 400);
+        }
         if (!canWriteClass(session, classId, { category: 'journal', subject: slot.Mapel })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola jadwal di kelas ${classId}.`, undefined, 403);
+        }
+        if (session.role === 'guru_mapel') {
+          if (!session.subject || normalizeSubject(slot.Mapel) !== normalizeSubject(session.subject)) {
+            return apiError(`Akses ditolak: Anda hanya berwenang mengisi jadwal mata pelajaran ${session.subject || ''}.`, undefined, 403);
+          }
+          const existingSchedule = await getScheduleDAL(classId, academicYear);
+          const existingSlot = existingSchedule[key];
+          if (existingSlot && existingSlot.Mapel && normalizeSubject(existingSlot.Mapel) !== normalizeSubject(session.subject)) {
+            return apiError(
+              `Akses ditolak: Slot jadwal '${key}' sudah diisi oleh mata pelajaran lain (${existingSlot.Mapel}).`,
+              undefined,
+              403
+            );
+          }
+        }
+
+        try {
+          await assertWritableAcademicYear(academicYear, session.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${academicYear} telah dikunci/ditutup.`, undefined, 403);
         }
 
         await dalSet(`Jadwal/${key}`, slot, classId, academicYear);
@@ -198,10 +245,35 @@ export async function POST(request: NextRequest) {
         if (!parsed.success || !classIdParsed.success || !yearParsed.success) {
           return apiError('Data jadwal atau tahun ajaran tidak valid.', undefined, 400);
         }
+        for (const slot of Object.values(parsed.data)) {
+          if (slot.Kelas !== classIdParsed.data) {
+            return apiError('Kelas pada slot jadwal tidak cocok dengan parameter classId.', undefined, 400);
+          }
+        }
         if (!canWriteClass(session, classIdParsed.data, { category: 'journal' })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola jadwal di kelas ${classIdParsed.data}.`, undefined, 403);
         }
+        try {
+          await assertWritableAcademicYear(yearParsed.data, session.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
+        }
         await saveScheduleDAL(parsed.data, classIdParsed.data, yearParsed.data);
+        await logAuditEvent({
+          requestId: getOrGenerateCorrelationId(request),
+          actorUid: session.uid,
+          actorName: session.name,
+          actorRole: session.role,
+          action: 'JOURNAL_UPDATE',
+          workspaceId: workspaceIdForClass(classIdParsed.data),
+          status: 'success',
+          details: {
+            action: 'save_schedule',
+            classId: classIdParsed.data,
+            academicYear: yearParsed.data,
+            slotCount: Object.keys(parsed.data).length
+          }
+        });
         return apiSuccess(parsed.data);
       }
 

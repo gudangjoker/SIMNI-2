@@ -139,12 +139,18 @@ export async function accountCommand(action, payload = {}) {
         const { classId, email: targetEmail, days } = payload;
         const yearSnap = await get(ref(db, 'accessControl/activeYear'));
         const activeYear = yearSnap.exists() ? yearSnap.val() : '2026-2027';
-        const code = Math.random().toString(36).substring(2, 8).toUpperCase() + Math.random().toString(36).substring(2, 6).toUpperCase();
+        const randomBytes = new Uint8Array(8);
+        crypto.getRandomValues(randomBytes);
+        const code = Array.from(randomBytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+        const msgBuffer = new TextEncoder().encode(code);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+        const tokenHash = Array.from(new Uint8Array(hashBuffer), (b) => b.toString(16).padStart(2, '0')).join('');
         const id = `inv_${Date.now()}_${classId}`;
         const inviteData = {
             id,
             classId,
             email: targetEmail,
+            tokenHash,
             year: activeYear,
             createdAt: now,
             createdBy: user.uid,
@@ -193,12 +199,14 @@ export async function validateRegistrationInvite(payload) {
     if (!invSnap.exists()) throw new Error(`Tidak ditemukan undangan aktif untuk Kelas ${classId}. Hubungi superuser.`);
     const inv = invSnap.val();
     if (inv.expiresAt && Date.now() > inv.expiresAt) throw new Error(`Undangan untuk Kelas ${classId} telah kedaluwarsa.`);
-    if (inv.tokenHash) {
-        const msgBuffer = new TextEncoder().encode(inviteCode);
-        const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-        const hashHex = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-        if (hashHex !== inv.tokenHash) throw new Error('Kode undangan tidak sesuai.');
+    if (!inv.tokenHash) throw new Error('Undangan tidak valid (hash hilang).');
+    if (inv.email && payload?.email && String(inv.email).trim().toLowerCase() !== String(payload.email).trim().toLowerCase()) {
+        throw new Error('Email tidak cocok dengan undangan.');
     }
+    const msgBuffer = new TextEncoder().encode(String(inviteCode).trim());
+    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+    const hashHex = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+    if (hashHex !== inv.tokenHash) throw new Error('Kode undangan tidak sesuai.');
     return { ok: true, classId };
 }
 
@@ -206,6 +214,7 @@ export async function activateRegistration(payload) {
     const user = auth.currentUser;
     if (!user) throw new Error('Pengguna belum masuk.');
     const { slotId, inviteCode, displayName } = payload || {};
+    await validateRegistrationInvite({ slotId, inviteCode, email: user.email });
     const classId = String(slotId || '').replace(/^kelas-/i, '').toUpperCase();
     const db = SIMNIFirebaseClient.database;
     const now = Date.now();

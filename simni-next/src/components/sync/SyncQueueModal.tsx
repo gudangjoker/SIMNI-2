@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
-import { mutationQueue, QueuedMutation } from '@/lib/sync/mutation-queue';
+import { mutationQueue, QueuedMutation, isSameUserUid } from '@/lib/sync/mutation-queue';
 import { useSyncStore } from '@/stores/sync-store';
+import { useAppStore } from '@/stores/app-store';
 import { secureLogout } from '@/lib/auth/secure-logout';
 import { RefreshCw, Trash2, AlertCircle, CheckCircle, Clock, ShieldAlert, AlertTriangle, LogOut } from 'lucide-react';
 
@@ -16,11 +17,15 @@ export const SyncQueueModal: React.FC<SyncQueueModalProps> = ({ isOpen, onClose 
   const [mutations, setMutations] = useState<QueuedMutation[]>([]);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [loading, setLoading] = useState(false);
+  const currentUser = useAppStore((s) => s.currentUser);
   const isSyncing = useSyncStore((state) => state.isSyncing);
   const pendingCount = useSyncStore((state) => state.pendingCount);
   const failedCount = useSyncStore((state) => state.failedCount);
   const conflictCount = useSyncStore((state) => state.conflictCount);
   const authRequiredCount = useSyncStore((state) => state.authRequiredCount);
+
+  const filterVisibleItems = (items: QueuedMutation[]) =>
+    items.filter((m) => !m.uid || !currentUser?.uid || m.uid === currentUser.uid || isSameUserUid(m.uid, currentUser.uid));
 
   useEffect(() => {
     if (!isOpen) return;
@@ -31,8 +36,11 @@ export const SyncQueueModal: React.FC<SyncQueueModalProps> = ({ isOpen, onClose 
         .getAll()
         .then((items) => {
           if (!isMounted) return;
-          items.sort((a, b) => a.timestamp - b.timestamp);
-          setMutations(items);
+          const visible = items.filter(
+            (m) => !m.uid || !currentUser?.uid || m.uid === currentUser.uid || isSameUserUid(m.uid, currentUser.uid)
+          );
+          visible.sort((a, b) => a.timestamp - b.timestamp);
+          setMutations(visible);
           setCurrentTime(Date.now());
         })
         .catch((err) => {
@@ -49,13 +57,26 @@ export const SyncQueueModal: React.FC<SyncQueueModalProps> = ({ isOpen, onClose 
       isMounted = false;
       unsub();
     };
-  }, [isOpen]);
+  }, [isOpen, currentUser?.uid]);
 
   const handleRetryOne = async (id: string) => {
     setLoading(true);
     try {
       await mutationQueue.retryMutation(id);
-      const items = await mutationQueue.getAll();
+      const items = filterVisibleItems(await mutationQueue.getAll());
+      items.sort((a, b) => a.timestamp - b.timestamp);
+      setMutations(items);
+      setCurrentTime(Date.now());
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForceConflict = async (id: string) => {
+    setLoading(true);
+    try {
+      await mutationQueue.resolveConflict(id, 'force');
+      const items = filterVisibleItems(await mutationQueue.getAll());
       items.sort((a, b) => a.timestamp - b.timestamp);
       setMutations(items);
       setCurrentTime(Date.now());
@@ -73,7 +94,7 @@ export const SyncQueueModal: React.FC<SyncQueueModalProps> = ({ isOpen, onClose 
     setLoading(true);
     try {
       await mutationQueue.discardMutation(id);
-      const items = await mutationQueue.getAll();
+      const items = filterVisibleItems(await mutationQueue.getAll());
       items.sort((a, b) => a.timestamp - b.timestamp);
       setMutations(items);
       setCurrentTime(Date.now());
@@ -86,7 +107,7 @@ export const SyncQueueModal: React.FC<SyncQueueModalProps> = ({ isOpen, onClose 
     setLoading(true);
     try {
       await mutationQueue.retryAll();
-      const items = await mutationQueue.getAll();
+      const items = filterVisibleItems(await mutationQueue.getAll());
       items.sort((a, b) => a.timestamp - b.timestamp);
       setMutations(items);
       setCurrentTime(Date.now());
@@ -229,6 +250,16 @@ export const SyncQueueModal: React.FC<SyncQueueModalProps> = ({ isOpen, onClose 
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {mut.status === 'conflict' && (
+                        <button
+                          onClick={() => void handleForceConflict(mut.id)}
+                          disabled={loading || isSyncing}
+                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition-colors cursor-pointer"
+                          title="Paksa simpan versi perangkat ke server"
+                        >
+                          Paksa Simpan (Force)
+                        </button>
+                      )}
                       <button
                         onClick={() => void handleRetryOne(mut.id)}
                         disabled={loading || isSyncing}

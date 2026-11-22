@@ -17,6 +17,11 @@ import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
 
 export const dynamic = 'force-dynamic';
 
+function normalizeSubject(s: string): string {
+  const upper = s.trim().toUpperCase();
+  return upper === 'PENDIDIKAN AGAMA ISLAM' ? 'PAI' : upper;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const auth = await requireAuth(request);
@@ -44,10 +49,6 @@ export async function GET(request: NextRequest) {
       return apiError(`Akses ditolak: Anda tidak memiliki wewenang untuk membaca nilai kelas ${classIdParsed.data}.`, undefined, 403);
     }
 
-    const normalizeSubject = (s: string) => {
-      const upper = s.trim().toUpperCase();
-      return upper === 'PENDIDIKAN AGAMA ISLAM' ? 'PAI' : upper;
-    };
     const isSubjectAllowedForSession = (mapel?: string) => {
       if (auth.session?.role !== 'guru_mapel' || !auth.session.subject) return true;
       if (!mapel) return false;
@@ -123,6 +124,17 @@ export async function POST(request: NextRequest) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola TP mata pelajaran ${parsed.data.mapel} di kelas ${classId}.`, undefined, 403);
         }
 
+        if (auth.session?.role === 'guru_mapel') {
+          if (!auth.session.subject || normalizeSubject(parsed.data.mapel) !== normalizeSubject(auth.session.subject)) {
+            return apiError(`Akses ditolak: Mata pelajaran TP tidak sesuai dengan penugasan Anda.`, undefined, 403);
+          }
+          const existingObjectives = await getLearningObjectivesDAL(classId, yearParsed.data);
+          const existingTp = existingObjectives[parsed.data.ID_mapel];
+          if (existingTp && (!existingTp.mapel || normalizeSubject(existingTp.mapel) !== normalizeSubject(auth.session.subject))) {
+            return apiError(`Akses ditolak: TP '${parsed.data.ID_mapel}' milik mata pelajaran lain (${existingTp.mapel}).`, undefined, 403);
+          }
+        }
+
         await saveLearningObjectiveDAL(parsed.data, classId, yearParsed.data);
         return apiSuccess(parsed.data);
       }
@@ -160,6 +172,9 @@ export async function POST(request: NextRequest) {
         }
 
         const classId = classIdParsed.data;
+        if (parsed.data.Kelas !== classId) {
+          return apiError('Kelas pada data nilai tidak cocok dengan parameter classId.', undefined, 400);
+        }
         const wsId = workspaceIdForClass(classId);
 
         if (!canWriteClass(auth.session, classId, { category: 'grades', subject: parsed.data.mapel })) {
@@ -176,6 +191,25 @@ export async function POST(request: NextRequest) {
             details: { reason: 'Unauthorized grade write for subject', mapel: parsed.data.mapel, classId }
           });
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola nilai mata pelajaran ${parsed.data.mapel} di kelas ${classId}.`, undefined, 403);
+        }
+
+        if (auth.session?.role === 'guru_mapel') {
+          if (!auth.session.subject || normalizeSubject(parsed.data.mapel) !== normalizeSubject(auth.session.subject)) {
+            return apiError(`Akses ditolak: Anda hanya berwenang mengelola nilai mata pelajaran ${auth.session.subject || ''}.`, undefined, 403);
+          }
+          const existingObjectives = await getLearningObjectivesDAL(classId, yearParsed.data);
+          const targetTp =
+            existingObjectives[parsed.data.learningObjectiveId] ||
+            Object.values(existingObjectives).find(
+              (o) => o.ID_mapel === parsed.data.learningObjectiveId || o.kode_tp === parsed.data.learningObjectiveId
+            );
+          if (targetTp && (!targetTp.mapel || normalizeSubject(targetTp.mapel) !== normalizeSubject(auth.session.subject))) {
+            return apiError(
+              `Akses ditolak: Tujuan Pembelajaran '${parsed.data.learningObjectiveId}' milik mata pelajaran ${targetTp.mapel}.`,
+              undefined,
+              403
+            );
+          }
         }
 
         await saveGradeDAL(parsed.data, classId, yearParsed.data);
@@ -209,8 +243,16 @@ export async function POST(request: NextRequest) {
           return apiError('Jumlah item nilai dalam satu batch maksimal 500.', undefined, 400);
         }
 
-        // Periksa SETIAP item nilai terhadap wewenang mapel pengguna
+        const existingObjectives =
+          auth.session?.role === 'guru_mapel'
+            ? await getLearningObjectivesDAL(classId, parsed.data.academicYear)
+            : null;
+
+        // Periksa SETIAP item nilai terhadap kelas dan wewenang mapel pengguna
         for (const item of parsed.data.grades) {
+          if (item.Kelas !== classId) {
+            return apiError('Kelas pada item nilai dalam batch tidak cocok dengan parameter classId.', undefined, 400);
+          }
           if (!canWriteClass(auth.session, classId, { category: 'grades', subject: item.mapel })) {
             await logAuditEvent({
               requestId,
@@ -223,6 +265,23 @@ export async function POST(request: NextRequest) {
               details: { reason: 'Unauthorized grade item in batch', mapel: item.mapel, classId }
             });
             return apiError(`Akses ditolak: Anda tidak berwenang menulis nilai untuk mata pelajaran ${item.mapel} di kelas ${classId}.`, undefined, 403);
+          }
+          if (auth.session?.role === 'guru_mapel' && existingObjectives) {
+            if (!auth.session.subject || normalizeSubject(item.mapel) !== normalizeSubject(auth.session.subject)) {
+              return apiError(`Akses ditolak: Anda hanya berwenang menulis nilai untuk mata pelajaran ${auth.session.subject || ''}.`, undefined, 403);
+            }
+            const targetTp =
+              existingObjectives[item.learningObjectiveId] ||
+              Object.values(existingObjectives).find(
+                (o) => o.ID_mapel === item.learningObjectiveId || o.kode_tp === item.learningObjectiveId
+              );
+            if (targetTp && (!targetTp.mapel || normalizeSubject(targetTp.mapel) !== normalizeSubject(auth.session.subject))) {
+              return apiError(
+                `Akses ditolak: Tujuan Pembelajaran '${item.learningObjectiveId}' milik mata pelajaran ${targetTp.mapel}.`,
+                undefined,
+                403
+              );
+            }
           }
         }
 

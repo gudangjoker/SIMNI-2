@@ -48,16 +48,20 @@ export async function loadOfflineSnapshot<T>(key: string): Promise<T | null> {
       const req = store.get(key);
 
       req.onsuccess = async () => {
-        if (!req.result) return resolve(null);
-        const envelope = req.result as CacheEnvelope<T>;
-        
-        // Verify SHA-256 integrity
-        const raw = JSON.stringify(envelope.data);
-        const expectedHash = await computeSHA256(raw);
-        if (expectedHash === envelope.hash) {
-          resolve(envelope.data);
-        } else {
-          console.error('Integritas hash offline snapshot korup!');
+        try {
+          if (!req.result) return resolve(null);
+          const envelope = req.result as CacheEnvelope<T>;
+
+          // Verify SHA-256 integrity
+          const raw = JSON.stringify(envelope.data);
+          const expectedHash = await computeSHA256(raw);
+          if (expectedHash === envelope.hash) {
+            resolve(envelope.data);
+          } else {
+            console.error('Integritas hash offline snapshot korup!');
+            resolve(null);
+          }
+        } catch {
           resolve(null);
         }
       };

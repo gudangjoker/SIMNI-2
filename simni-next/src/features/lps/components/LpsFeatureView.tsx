@@ -1,11 +1,14 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Shell } from '@/components/layout/Shell';
 import { useAppStore } from '@/stores/app-store';
+import { mutationQueue } from '@/lib/sync/mutation-queue';
+import { LPSTemplate, LPSReport } from '@/types/lps';
+import { Student } from '@/types/student';
 import { 
   GraduationCap, Download, Save, Settings, ChevronLeft, ChevronRight, 
-  Plus, Trash2, RotateCcw, Calendar, CheckCircle2, AlertCircle, ExternalLink,
+  Calendar, CheckCircle2, AlertCircle, ExternalLink,
   FileText, Sliders, Printer
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -50,13 +53,119 @@ function gregorianToHijri(isoDate: string): string {
   }
 }
 
+function toServerLpsTemplate(tpl: LPSBLPTemplate): LPSTemplate {
+  return {
+    templateVersion: 1,
+    reportType: tpl.type,
+    sections: tpl.sections.slice(0, 26).map((sec) => ({
+      id: sec.id.slice(0, 64),
+      title: sec.title.slice(0, 200),
+      aspects: sec.aspects.slice(0, 50).map((asp) => ({
+        id: asp.id.slice(0, 64),
+        label: asp.title.slice(0, 200),
+        criteria: asp.indicators.map((ind) => `${ind.code} ${ind.text}`.slice(0, 500))
+      }))
+    }))
+  };
+}
+
+function resolveLpsPeriod(reportType: 'LPS' | 'BLP', semester: '1' | '2'): LPSReport['period'] {
+  if (reportType === 'LPS') {
+    return semester === '1' ? 'lps_mid_s1' : 'lps_mid_s2';
+  }
+  return semester === '1' ? 'blp_final_s1' : 'blp_final_s2';
+}
+
+function toServerLpsReport(
+  reportType: 'LPS' | 'BLP',
+  semester: '1' | '2',
+  template: LPSBLPTemplate,
+  student: Student,
+  evalData: StudentEvaluationData
+): LPSReport {
+  const flatEvals: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(evalData.aspectGrades || {})) {
+    flatEvals[`grade_${k}`.slice(0, 64)] = String(v).slice(0, 500);
+  }
+  for (const [k, v] of Object.entries(evalData.indicatorChecks || {})) {
+    flatEvals[`check_${k}`.slice(0, 64)] = String(v).slice(0, 500);
+  }
+  for (const [k, v] of Object.entries(evalData.descriptions || {})) {
+    flatEvals[`desc_${k}`.slice(0, 64)] = String(v).slice(0, 500);
+  }
+  return {
+    id: `${reportType}_S${semester}_${student.NISN}`,
+    period: resolveLpsPeriod(reportType, semester),
+    status: 'draft',
+    gregorianDate: (evalData.masehiDate || '03 Mei 2025').slice(0, 50),
+    hijriDate: (evalData.hijriDate || '05 Dzulqaidah 1446 H').slice(0, 50),
+    templateSnapshot: toServerLpsTemplate(template),
+    studentSnapshot: {
+      ID_Siswa: student.ID_Siswa || `SISWA_${student.NISN}`,
+      NISN: student.NISN,
+      'Nama Lengkap': student['Nama Lengkap'],
+      ...(student.Panggilan ? { Panggilan: student.Panggilan } : {}),
+      Kelas: student.Kelas,
+      ...(student.Kelompok ? { Kelompok: student.Kelompok } : {}),
+      ...(student.foto ? { foto: student.foto } : {}),
+      status: student.status || 'aktif'
+    },
+    evaluations: flatEvals,
+    notes: {
+      ...(evalData.generalNotes ? { waliKelas: evalData.generalNotes.slice(0, 2000) } : {}),
+      ...(evalData.parentNotes ? { orangTua: evalData.parentNotes.slice(0, 2000) } : {})
+    }
+  };
+}
+
+function hydrateEvaluationsFromStore(
+  lpsReports: Record<string, LPSReport>,
+  reportType: 'LPS' | 'BLP',
+  semester: '1' | '2'
+): Record<string, StudentEvaluationData> {
+  const targetPeriod = resolveLpsPeriod(reportType, semester);
+  const hydrated: Record<string, StudentEvaluationData> = {};
+  for (const rep of Object.values(lpsReports || {})) {
+    if (!rep || rep.period !== targetPeriod || !rep.studentSnapshot?.NISN) continue;
+    const nisn = rep.studentSnapshot.NISN;
+    const aspectGrades: Record<string, string> = {};
+    const indicatorChecks: Record<string, string> = {};
+    const descriptions: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rep.evaluations || {})) {
+      const strVal = String(v);
+      if (k.startsWith('grade_')) {
+        aspectGrades[k.slice(6)] = strVal;
+      } else if (k.startsWith('check_')) {
+        indicatorChecks[k.slice(6)] = strVal;
+      } else if (k.startsWith('desc_')) {
+        descriptions[k.slice(5)] = strVal;
+      }
+    }
+    hydrated[nisn] = {
+      studentNisn: nisn,
+      aspectGrades,
+      indicatorChecks,
+      descriptions,
+      masehiDate: rep.gregorianDate,
+      hijriDate: rep.hijriDate,
+      generalNotes: rep.notes?.waliKelas,
+      parentNotes: rep.notes?.orangTua
+    };
+  }
+  return hydrated;
+}
+
 export default function LpsFeatureView() {
   const { toast } = useToast();
+  const currentUser = useAppStore((state) => state.currentUser);
   const activeKelas = useAppStore((state) => state.activeKelas);
   const setActiveKelas = useAppStore((state) => state.setActiveKelas);
   const academicYear = useAppStore((state) => state.academicYear);
   const studentsMap = useAppStore((state) => state.students);
   const settings = useAppStore((state) => state.pengaturan);
+  const storeLpsReports = useAppStore((state) => state.lpsReports);
+  const storeLpsTemplates = useAppStore((state) => state.lpsTemplates);
+  const setCollection = useAppStore((state) => state.setCollection);
 
   // Active Report Type: LPS (Tengah Semester) or BLP (Akhir Semester)
   const [reportType, setReportType] = useState<'LPS' | 'BLP'>('LPS');
@@ -136,7 +245,7 @@ export default function LpsFeatureView() {
         // ignore
       }
     }
-    return {};
+    return hydrateEvaluationsFromStore(storeLpsReports, reportType, semester);
   });
 
   const [isSaved, setIsSaved] = useState(true);
@@ -152,9 +261,14 @@ export default function LpsFeatureView() {
         // ignore
       }
     }
-    setEvaluations(loaded || {});
+    setEvaluations(loaded || hydrateEvaluationsFromStore(storeLpsReports, reportType, semester));
     setIsSaved(true);
   }
+
+  const storeHydratedEvaluations = useMemo(
+    () => hydrateEvaluationsFromStore(storeLpsReports, reportType, semester),
+    [storeLpsReports, reportType, semester]
+  );
 
   // Current active student evaluation state
   const currentEval = useMemo<StudentEvaluationData>(() => {
@@ -167,7 +281,7 @@ export default function LpsFeatureView() {
       };
     }
 
-    const existing = evaluations[activeStudent.NISN];
+    const existing = evaluations[activeStudent.NISN] || storeHydratedEvaluations[activeStudent.NISN];
     if (existing) return existing;
 
     const defaultGrades: Record<string, string> = {};
@@ -202,7 +316,7 @@ export default function LpsFeatureView() {
       headMaster: 'Guru Pendamping, S.Pd.',
       nuptkHead: '525252524242341'
     };
-  }, [activeStudent, evaluations, activeTemplate, reportType, masehiPickerDate, settings]);
+  }, [activeStudent, evaluations, storeHydratedEvaluations, activeTemplate, reportType, masehiPickerDate, settings]);
 
   // Update active student evaluation
   const updateCurrentEval = (updater: (prev: StudentEvaluationData) => StudentEvaluationData) => {
@@ -285,7 +399,32 @@ export default function LpsFeatureView() {
   // Save evaluations
   const handleSave = () => {
     try {
-      localStorage.setItem(evalStorageKey, JSON.stringify(evaluations));
+      const nextEvaluations = activeStudent
+        ? { ...evaluations, [activeStudent.NISN]: currentEval }
+        : evaluations;
+      localStorage.setItem(evalStorageKey, JSON.stringify(nextEvaluations));
+
+      // Persist evaluated student reports to server via mutationQueue and hydrate store
+      const nextStoreReports = { ...storeLpsReports };
+      for (const [nisn, evalItem] of Object.entries(nextEvaluations)) {
+        const studentObj = studentsMap[nisn] || (activeStudent?.NISN === nisn ? activeStudent : undefined);
+        if (!studentObj) continue;
+        const report = toServerLpsReport(reportType, semester, activeTemplate, studentObj, evalItem);
+        nextStoreReports[report.id] = report;
+        void mutationQueue.enqueue(
+          '/api/lps',
+          'POST',
+          {
+            action: 'save_report',
+            classId: activeKelas,
+            academicYear,
+            report
+          },
+          currentUser?.uid
+        );
+      }
+      setCollection('lpsReports', nextStoreReports);
+
       setIsSaved(true);
       toast(`Evaluasi rapor ${reportType} kelas ${activeKelas} berhasil disimpan.`, 'success');
     } catch {
@@ -365,6 +504,22 @@ export default function LpsFeatureView() {
               setBlpTemplate(updated);
               localStorage.setItem('simni_custom_template_blp', JSON.stringify(updated));
             }
+            const serverTpl = toServerLpsTemplate(updated);
+            setCollection('lpsTemplates', {
+              ...storeLpsTemplates,
+              [type]: serverTpl
+            });
+            void mutationQueue.enqueue(
+              '/api/lps',
+              'POST',
+              {
+                action: 'save_template',
+                classId: activeKelas,
+                academicYear,
+                template: serverTpl
+              },
+              currentUser?.uid
+            );
           }}
           onReset={(type) => {
             if (type === 'LPS') {

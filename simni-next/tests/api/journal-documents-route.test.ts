@@ -134,6 +134,26 @@ describe('Journal & Documents Authorization Defense (tests/api/journal-documents
       expect(body.success).toBe(true);
       expect(dalSet).toHaveBeenCalledWith('Jadwal/SLOT_001', payload.slot, '1A', '2026-2027');
     });
+
+    it('5. delete_entry dengan id mata pelajaran multi-kata (mengandung spasi) berhasil diproses', async () => {
+      const payload = {
+        action: 'delete_entry',
+        id: '2026-07-20_1_Bahasa Inggris',
+        classId: '1A',
+        academicYear: '2026-2027',
+      };
+
+      const req = new NextRequest('http://localhost:3000/api/journal', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+
+      const res = await postJournal(req);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.success).toBe(true);
+      expect(dalRemove).toHaveBeenCalledWith('Jurnal/2026-07-20_1_Bahasa Inggris', '1A', '2026-2027');
+    });
   });
 
   describe('/api/documents authorization defense', () => {
@@ -187,7 +207,16 @@ describe('Journal & Documents Authorization Defense (tests/api/journal-documents
       expect(dalRemove).not.toHaveBeenCalled();
     });
 
-    it('3. save dokumen pada kelas sendiri (1A) berhasil disimpan', async () => {
+    it('3. save dokumen pada kelas 1A oleh operator berhasil disimpan', async () => {
+      vi.mocked(requireAuth).mockResolvedValueOnce({
+        session: {
+          uid: 'OPERATOR_UID',
+          name: 'Operator Sekolah',
+          email: 'operator@sekolah.id',
+          role: 'operator',
+          assignedClass: '1A',
+        },
+      });
       const payload = {
         action: 'save',
         document: {
@@ -215,7 +244,16 @@ describe('Journal & Documents Authorization Defense (tests/api/journal-documents
       expect(dalSet).toHaveBeenCalledWith('Dokumen/DOC_001', payload.document, '1A', '2026-2027');
     });
 
-    it('4. delete dokumen pada kelas sendiri (1A) berhasil dihapus', async () => {
+    it('4. delete dokumen pada kelas 1A oleh operator berhasil dihapus', async () => {
+      vi.mocked(requireAuth).mockResolvedValueOnce({
+        session: {
+          uid: 'OPERATOR_UID',
+          name: 'Operator Sekolah',
+          email: 'operator@sekolah.id',
+          role: 'operator',
+          assignedClass: '1A',
+        },
+      });
       const payload = {
         action: 'delete',
         id: 'DOC_001',

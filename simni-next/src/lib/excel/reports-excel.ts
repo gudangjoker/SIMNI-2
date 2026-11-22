@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { Student } from '@/types/student';
 import { Grade } from '@/types/grade';
+import { sanitizeSpreadsheetCell } from '@/lib/utils/sanitize';
 
 const HEADER_FILL: ExcelJS.Fill = {
   type: 'pattern',
@@ -104,7 +105,11 @@ export async function exportGradeBookToExcel(options: {
   students.forEach((st, sIdx) => {
     const rowNum = 5 + sIdx;
     const r = sheet.getRow(rowNum);
-    const rowValues: (string | number)[] = [sIdx + 1, st.NISN, st['Nama Lengkap']];
+    const rowValues: (string | number)[] = [
+      sIdx + 1,
+      sanitizeSpreadsheetCell(st.NISN),
+      sanitizeSpreadsheetCell(st['Nama Lengkap'])
+    ];
 
     let totalScore = 0;
     let countedMapels = 0;
@@ -245,7 +250,14 @@ export async function exportJournalToExcel(options: {
 
   journals.forEach((j, idx) => {
     const r = sheet.getRow(5 + idx);
-    r.values = [idx + 1, j.Tanggal, `Jam Ke-${j.Jam_Ke}`, j.Mapel, j.Materi, j.Keterangan || '-'];
+    r.values = [
+      idx + 1,
+      sanitizeSpreadsheetCell(j.Tanggal),
+      sanitizeSpreadsheetCell(`Jam Ke-${j.Jam_Ke}`),
+      sanitizeSpreadsheetCell(j.Mapel),
+      sanitizeSpreadsheetCell(j.Materi),
+      sanitizeSpreadsheetCell(j.Keterangan || '-')
+    ];
     r.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
     for (let col = 1; col <= 6; col++) {
       const cell = r.getCell(col);
@@ -319,12 +331,12 @@ export async function exportNotesToExcel(options: {
     const r = sheet.getRow(5 + idx);
     r.values = [
       idx + 1,
-      n.tanggal || '-',
-      n.nisn,
-      n.nama_siswa || '-',
-      n.kategori,
-      n.catatan,
-      n.tindak_lanjut || '-'
+      sanitizeSpreadsheetCell(n.tanggal || '-'),
+      sanitizeSpreadsheetCell(n.nisn),
+      sanitizeSpreadsheetCell(n.nama_siswa || '-'),
+      sanitizeSpreadsheetCell(n.kategori),
+      sanitizeSpreadsheetCell(n.catatan),
+      sanitizeSpreadsheetCell(n.tindak_lanjut || '-')
     ];
     r.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
     for (let col = 1; col <= 7; col++) {

@@ -279,7 +279,7 @@ import javax.inject.Inject
 class SimniEdgeClient @Inject constructor(
     private val httpClient: HttpClient
 ) {
-    private val edgeUrl = "https://simni-assets-gateway.2ndgoal.workers.dev"
+    private val edgeUrl = "/api"
 
     suspend fun commitAdminOperation(
         bearerToken: String,
@@ -525,7 +525,7 @@ Jalankan perintah pembuatan proyek melalui terminal atau wizard Android Studio:
 - Build configuration language: \`Kotlin DSL (build.gradle.kts)\`.
 
 ### Langkah 3: Menghubungkan Firebase Android
-1. Buka konsol Firebase di proyek \`admin-kelas-3a\`.
+1. Buka konsol Firebase di proyek \`simni-pro-app\`.
 2. Klik **Add App** $\rightarrow$ pilih platform **Android**.
 3. Daftarkan nama paket: \`id.my.simni.app\`.
 4. Unduh berkas \`google-services.json\` dan letakkan di dalam folder \`app/google-services.json\`.

@@ -13,6 +13,7 @@ vi.mock('@/lib/firebase/admin', () => ({
 
 vi.mock('@/lib/dal/accounts-dal', () => ({
   getAccountsDAL: vi.fn(),
+  bumpUserSessionVersionDAL: vi.fn().mockResolvedValue(2),
 }));
 
 vi.mock('@/lib/security/rate-limit', () => ({
@@ -223,5 +224,25 @@ describe('POST /api/auth/session Endpoint Testing', () => {
     } finally {
       process.env.REQUIRE_EMAIL_VERIFIED = originalEnv;
     }
+  });
+
+  it('8. Pencocokan email-fallback (uid berbeda) dengan email_verified=false harus ditolak dengan status 403', async () => {
+    mockAdminAuth.verifyIdToken.mockResolvedValue({
+      uid: 'DIFFERENT_FIREBASE_UID_999',
+      email: knownUser.email,
+      email_verified: false,
+    });
+    vi.mocked(getAccountsDAL).mockResolvedValue([knownUser]);
+
+    const req = new NextRequest('http://localhost:3000/api/auth/session', {
+      method: 'POST',
+      body: JSON.stringify({ idToken: 'valid.fallback.unverified.token' }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    const data = await res.json();
+    expect(data.success).toBe(false);
+    expect(data.error).toMatch(/Email belum diverifikasi/);
   });
 });

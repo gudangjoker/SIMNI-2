@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -48,7 +48,7 @@ export default function RegisterFeatureView() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Status Switch Buka / Tutup Pendaftaran dari Superuser
-  const [isRegistrationOpen, setIsRegistrationOpen] = useState(() => {
+  const [isRegistrationOpen] = useState(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('simni_registration_open');
       if (saved !== null) return saved === 'true';

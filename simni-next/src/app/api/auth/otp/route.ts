@@ -7,6 +7,7 @@ import { logAuditEvent } from '@/lib/audit/audit-service';
 import { getOrGenerateCorrelationId } from '@/lib/security/correlation';
 import { bumpUserSessionVersionDAL } from '@/lib/dal/accounts-dal';
 import { invalidateAccountsCache } from '@/lib/auth/server-session';
+import { checkContentLength, MAX_JSON_BODY_BYTES } from '@/lib/security/request-size';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,10 +33,13 @@ function getOtpRecordPath(email: string, purpose: string): string {
 }
 
 export async function POST(req: NextRequest) {
+  const sizeError = checkContentLength(req, MAX_JSON_BODY_BYTES);
+  if (sizeError) return sizeError;
+
   try {
     const ip =
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
       req.headers.get('x-real-ip')?.trim() ||
-      req.headers.get('x-forwarded-for')?.split(',').pop()?.trim() ||
       'unknown';
     const body = await req.json();
     const { action, purpose, email, otp, newPassword } = body;
@@ -133,6 +137,15 @@ export async function POST(req: NextRequest) {
             { status: 503 }
           );
         }
+      } else {
+        // Persist cooldown marker even when account does not exist to prevent timing/cooldown enumeration
+        await otpRef.set({
+          notFound: true,
+          expiresAt: now + 60_000,
+          attempts: 0,
+          purpose: validPurpose,
+          createdAt: now
+        });
       }
 
       // For reset-password, always reply with generic message
@@ -157,11 +170,19 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Rate Limit: 10 per 15 minutes per IP
+      // Rate Limit: 10 per 15 minutes per IP & per Email
       const verifyLimit = await rateLimit(`otp_verify_ip_${ip}`, 10, 900);
       if (!verifyLimit.allowed) {
         return NextResponse.json(
           { success: false, error: `Batas percobaan verifikasi per IP tercapai. Silakan coba lagi dalam ${verifyLimit.retryAfterSec} detik.` },
+          { status: 429 }
+        );
+      }
+
+      const verifyEmailLimit = await rateLimit(`otp_verify_email_${normalizedEmail}`, 10, 900);
+      if (!verifyEmailLimit.allowed) {
+        return NextResponse.json(
+          { success: false, error: `Batas percobaan verifikasi untuk email ini tercapai. Silakan coba lagi dalam ${verifyEmailLimit.retryAfterSec} detik.` },
           { status: 429 }
         );
       }
@@ -193,6 +214,11 @@ export async function POST(req: NextRequest) {
           return current;
         }
 
+        if (current.notFound) {
+          outcome = 'not_found';
+          return current;
+        }
+
         const now = Date.now();
         if (now > (current.expiresAt || 0)) {
           outcome = 'expired';
@@ -209,7 +235,7 @@ export async function POST(req: NextRequest) {
         }
 
         const nextAttempts = (current.attempts || 0) + 1;
-        if (nextAttempts > 5) {
+        if (nextAttempts >= 5) {
           outcome = 'exceeded';
           return null;
         }
@@ -278,7 +304,7 @@ export async function POST(req: NextRequest) {
             actorName: userRecord.displayName || normalizedEmail,
             actorRole: (userRecord.customClaims?.role as 'superuser' | 'guru_kelas' | 'guru_mapel') || 'system',
             action: 'AUTH_PASSWORD_RESET',
-            workspaceId: 'admin-kelas-3a',
+            workspaceId: 'ws_admin',
             targetEntity: 'user',
             targetId: userRecord.uid,
             status: 'success',
@@ -323,7 +349,7 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Terjadi kegagalan pada layanan OTP.';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    console.error('[OTP API] Internal error:', err);
+    return NextResponse.json({ success: false, error: 'Terjadi kegagalan pada layanan OTP.' }, { status: 500 });
   }
 }

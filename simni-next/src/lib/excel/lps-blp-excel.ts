@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { LPSBLPTemplate, StudentEvaluationData } from '@/types/lps-blp-template';
 import { Student } from '@/types/student';
+import { sanitizeSpreadsheetCell } from '@/lib/utils/sanitize';
 
 export interface ReportExportParams {
   type: 'LPS' | 'BLP';
@@ -48,12 +49,12 @@ function populateLPSSheet(
   params: ReportExportParams
 ) {
   // 1. Identitas Siswa
-  ws.getCell('D11').value = student['Nama Lengkap'];
-  ws.getCell('D12').value = student.NISN || '-';
+  ws.getCell('D11').value = sanitizeSpreadsheetCell(student['Nama Lengkap']);
+  ws.getCell('D12').value = sanitizeSpreadsheetCell(student.NISN || '-');
 
   // 2. Tanggal Pengesahan
-  if (params.masehiDate) ws.getCell('X96').value = params.masehiDate;
-  if (params.hijriDate) ws.getCell('X97').value = params.hijriDate;
+  if (params.masehiDate) ws.getCell('X96').value = sanitizeSpreadsheetCell(params.masehiDate);
+  if (params.hijriDate) ws.getCell('X97').value = sanitizeSpreadsheetCell(params.hijriDate);
 
   // 3. Tanda Tangan LPS (Hanya Wali Kelas saja yang menandatangani di bawah titimangsa)
   ws.getCell('C100').value = '';
@@ -61,18 +62,18 @@ function populateLPSSheet(
   ws.getCell('C106').value = '';
 
   ws.getCell('R100').value = 'Class Master';
-  if (params.waliKelas) ws.getCell('R105').value = params.waliKelas;
+  if (params.waliKelas) ws.getCell('R105').value = sanitizeSpreadsheetCell(params.waliKelas);
   if (params.nuptkWali) {
     const nw = params.nuptkWali.trim();
-    ws.getCell('R106').value = nw.startsWith('NUPTK') ? nw : `NUPTK. ${nw}`;
+    ws.getCell('R106').value = sanitizeSpreadsheetCell(nw.startsWith('NUPTK') ? nw : `NUPTK. ${nw}`);
   }
 
   // 4. Aspek & Indikator Section A
   // A.1 Baca Tulis Al-Quran
   const btqGrade = evalData.aspectGrades['lps_a_1'] || 'B';
-  ws.getCell('O18').value = btqGrade;
+  ws.getCell('O18').value = sanitizeSpreadsheetCell(btqGrade);
   if (evalData.descriptions['lps_a_1']) {
-    ws.getCell('O20').value = evalData.descriptions['lps_a_1'];
+    ws.getCell('O20').value = sanitizeSpreadsheetCell(evalData.descriptions['lps_a_1']);
   }
 
   // A.2 Penerapan 7 Kebiasaan (Rows 27 - 33)
@@ -100,7 +101,7 @@ function populateLPSSheet(
     }
   });
   if (evalData.descriptions['lps_a_2']) {
-    ws.getCell('O25').value = evalData.descriptions['lps_a_2'];
+    ws.getCell('O25').value = sanitizeSpreadsheetCell(evalData.descriptions['lps_a_2']);
   }
 
   // A.3 Pembiasaan (Rows 37 - 40, Pilihan A/B/C/D)
@@ -122,7 +123,7 @@ function populateLPSSheet(
     c.font = { name: 'Wingdings', size: 11 };
   });
   if (evalData.descriptions['lps_a_3']) {
-    ws.getCell('O35').value = evalData.descriptions['lps_a_3'];
+    ws.getCell('O35').value = sanitizeSpreadsheetCell(evalData.descriptions['lps_a_3']);
   }
 
   // A.4 Prestasi Akademik (Rows 43 - 45)
@@ -142,7 +143,7 @@ function populateLPSSheet(
     c.font = { name: 'Wingdings', size: 11 };
   });
   if (evalData.descriptions['lps_a_4']) {
-    ws.getCell('O41').value = evalData.descriptions['lps_a_4'];
+    ws.getCell('O41').value = sanitizeSpreadsheetCell(evalData.descriptions['lps_a_4']);
   }
 
   // A.5 Praktek Ibadah (Rows 48 - 50)
@@ -162,7 +163,7 @@ function populateLPSSheet(
     c.font = { name: 'Wingdings', size: 11 };
   });
   if (evalData.descriptions['lps_a_5']) {
-    ws.getCell('O46').value = evalData.descriptions['lps_a_5'];
+    ws.getCell('O46').value = sanitizeSpreadsheetCell(evalData.descriptions['lps_a_5']);
   }
 
   // 5. Aspek & Indikator Section B (Target Hafalan)
@@ -190,7 +191,7 @@ function populateLPSSheet(
     c.font = { name: 'Wingdings', size: 11 };
   });
   if (evalData.descriptions['lps_b_1']) {
-    ws.getCell('R55').value = evalData.descriptions['lps_b_1'];
+    ws.getCell('R55').value = sanitizeSpreadsheetCell(evalData.descriptions['lps_b_1']);
   }
 
   // B.2 Do'a Sehari-hari (Rows 66 - 75)
@@ -217,7 +218,7 @@ function populateLPSSheet(
     c.font = { name: 'Wingdings', size: 11 };
   });
   if (evalData.descriptions['lps_b_2']) {
-    ws.getCell('R65').value = evalData.descriptions['lps_b_2'];
+    ws.getCell('R65').value = sanitizeSpreadsheetCell(evalData.descriptions['lps_b_2']);
   }
 
   // B.3 Mahfudzat (Rows 77 - 90)
@@ -248,7 +249,7 @@ function populateLPSSheet(
     c.font = { name: 'Wingdings', size: 11 };
   });
   if (evalData.descriptions['lps_b_3']) {
-    ws.getCell('R76').value = evalData.descriptions['lps_b_3'];
+    ws.getCell('R76').value = sanitizeSpreadsheetCell(evalData.descriptions['lps_b_3']);
   }
 }
 
@@ -260,14 +261,14 @@ function populateBLPSheet(
   params: ReportExportParams
 ) {
   // 1. Identitas Siswa & Kelas
-  ws.getCell('D11').value = `: ${student['Nama Lengkap']}`;
-  ws.getCell('D12').value = `: ${student.NISN || '-'}`;
-  ws.getCell('U11').value = `: ${student.Kelas || params.classId}`;
+  ws.getCell('D11').value = sanitizeSpreadsheetCell(`: ${(student['Nama Lengkap'] || '').replace(/^[=+\-@\t\r]+/, '')}`);
+  ws.getCell('D12').value = sanitizeSpreadsheetCell(`: ${(student.NISN || '-').replace(/^[=+\-@\t\r]+/, '')}`);
+  ws.getCell('U11').value = sanitizeSpreadsheetCell(`: ${(student.Kelas || params.classId).replace(/^[=+\-@\t\r]+/, '')}`);
   ws.getCell('U12').value = `: ${params.semester} (${params.semester === '1' ? 'Satu' : 'Dua'})`;
 
   // 2. Tanggal Pengesahan
-  if (params.masehiDate) ws.getCell('X72').value = params.masehiDate;
-  if (params.hijriDate) ws.getCell('X73').value = params.hijriDate;
+  if (params.masehiDate) ws.getCell('X72').value = sanitizeSpreadsheetCell(params.masehiDate);
+  if (params.hijriDate) ws.getCell('X73').value = sanitizeSpreadsheetCell(params.hijriDate);
 
   // 3. Tanda Tangan BLP (Hanya Wali Kelas dan Orang Tua, tanpa Kepala Sekolah)
   ws.getCell('R75').value = null;
@@ -277,14 +278,14 @@ function populateBLPSheet(
   ws.getCell('R76').font = { name: 'Calibri', size: 11 };
   ws.getCell('R76').alignment = { horizontal: 'center', vertical: 'middle' };
 
-  if (params.waliKelas) ws.getCell('R81').value = params.waliKelas;
+  if (params.waliKelas) ws.getCell('R81').value = sanitizeSpreadsheetCell(params.waliKelas);
   if (params.nuptkWali) {
     const nw = params.nuptkWali.trim();
-    ws.getCell('R82').value = nw.startsWith('NUPTK') ? nw : `NUPTK. ${nw}`;
+    ws.getCell('R82').value = sanitizeSpreadsheetCell(nw.startsWith('NUPTK') ? nw : `NUPTK. ${nw}`);
   }
 
   // Catatan 1
-  if (params.catatan1) ws.getCell('A76').value = params.catatan1;
+  if (params.catatan1) ws.getCell('A76').value = sanitizeSpreadsheetCell(params.catatan1);
 
   // Kosongkan baris Class Master 2 / Kepala Sekolah sebelumnya
   ws.getCell('R84').value = null;
@@ -292,7 +293,7 @@ function populateBLPSheet(
   ws.getCell('R90').value = null;
 
   // Catatan 2
-  if (params.catatan2) ws.getCell('A84').value = params.catatan2;
+  if (params.catatan2) ws.getCell('A84').value = sanitizeSpreadsheetCell(params.catatan2);
 
   // Catatan & Tanda Tangan Orang Tua
   ws.getCell('R97').value = '( _______________________ )';
@@ -300,12 +301,12 @@ function populateBLPSheet(
   // 4. Aspek & Indikator Section A
   // A.1 BTQ & A.2 Muroja'ah
   const btqGrade = evalData.aspectGrades['blp_a_1'] || 'B';
-  ws.getCell('O18').value = btqGrade;
+  ws.getCell('O18').value = sanitizeSpreadsheetCell(btqGrade);
   if (evalData.descriptions['blp_a_1']) {
-    ws.getCell('O20').value = evalData.descriptions['blp_a_1'];
+    ws.getCell('O20').value = sanitizeSpreadsheetCell(evalData.descriptions['blp_a_1']);
   }
   if (evalData.descriptions['blp_a_2']) {
-    ws.getCell('O25').value = evalData.descriptions['blp_a_2'];
+    ws.getCell('O25').value = sanitizeSpreadsheetCell(evalData.descriptions['blp_a_2']);
   }
 
   // A.3 Pembiasaan (Rows 32 - 36, Pilihan A/B/C/D)
@@ -328,7 +329,7 @@ function populateBLPSheet(
     c.font = { name: 'Calibri', size: 11, bold: true };
   });
   if (evalData.descriptions['blp_a_3']) {
-    ws.getCell('O30').value = evalData.descriptions['blp_a_3'];
+    ws.getCell('O30').value = sanitizeSpreadsheetCell(evalData.descriptions['blp_a_3']);
   }
 
   // A.4 Praktek Ibadah (Rows 39 - 40)
@@ -347,7 +348,7 @@ function populateBLPSheet(
     c.font = { name: 'Calibri', size: 11, bold: true };
   });
   if (evalData.descriptions['blp_a_4']) {
-    ws.getCell('O37').value = evalData.descriptions['blp_a_4'];
+    ws.getCell('O37').value = sanitizeSpreadsheetCell(evalData.descriptions['blp_a_4']);
   }
 
   // 5. Aspek & Indikator Section B (Target Hafalan)
@@ -372,7 +373,7 @@ function populateBLPSheet(
     c.font = { name: 'Calibri', size: 11, bold: true };
   });
   if (evalData.descriptions['blp_b_1']) {
-    ws.getCell('R45').value = evalData.descriptions['blp_b_1'];
+    ws.getCell('R45').value = sanitizeSpreadsheetCell(evalData.descriptions['blp_b_1']);
   }
 
   // B.2 Do'a Sehari-hari (Rows 52 - 58)
@@ -396,7 +397,7 @@ function populateBLPSheet(
     c.font = { name: 'Calibri', size: 11, bold: true };
   });
   if (evalData.descriptions['blp_b_2']) {
-    ws.getCell('R51').value = evalData.descriptions['blp_b_2'];
+    ws.getCell('R51').value = sanitizeSpreadsheetCell(evalData.descriptions['blp_b_2']);
   }
 
   // B.3 Mahfudzat (Rows 60 - 66)
@@ -420,7 +421,7 @@ function populateBLPSheet(
     c.font = { name: 'Calibri', size: 11, bold: true };
   });
   if (evalData.descriptions['blp_b_3']) {
-    ws.getCell('R59').value = evalData.descriptions['blp_b_3'];
+    ws.getCell('R59').value = sanitizeSpreadsheetCell(evalData.descriptions['blp_b_3']);
   }
 }
 

@@ -5,6 +5,7 @@ import { getFirebaseAdmin } from '@/lib/firebase/admin';
 export interface ProcessedMutationRecord {
   status: 'processing' | 'done';
   actorUid: string;
+  endpoint?: string;
   startedAt: number;
   completedAt?: number;
   statusCode?: number;
@@ -52,10 +53,19 @@ export async function withIdempotency(
   const path = `administrativeOperations/processedMutations/${mutationId}`;
   const mutationRef = adminDatabase.ref(path);
   const now = Date.now();
+  const currentActor = actorUid || 'system';
+  const currentEndpoint = `${req.method}:${new URL(req.url, 'http://localhost').pathname}`;
 
   try {
     const txResult = await mutationRef.transaction((current: ProcessedMutationRecord | null) => {
       if (current) {
+        if (
+          (current.actorUid && current.actorUid !== currentActor) ||
+          (current.endpoint && current.endpoint !== currentEndpoint)
+        ) {
+          return; // Abort transaction: mutation ID belongs to a different user or endpoint
+        }
+
         if (current.status === 'done') {
           return; // Abort transaction because already completed
         }
@@ -72,7 +82,8 @@ export async function withIdempotency(
       // Reserve processing slot
       return {
         status: 'processing',
-        actorUid: actorUid || 'system',
+        actorUid: currentActor,
+        endpoint: currentEndpoint,
         startedAt: now
       };
     });
@@ -85,6 +96,15 @@ export async function withIdempotency(
 
       if (snap && typeof snap.exists === 'function' && snap.exists()) {
         const val = snap.val() as ProcessedMutationRecord;
+        if (
+          (val.actorUid && val.actorUid !== currentActor) ||
+          (val.endpoint && val.endpoint !== currentEndpoint)
+        ) {
+          return NextResponse.json(
+            { success: false, error: 'Akses ditolak: Header x-mutation-id milik pengguna atau endpoint lain.' },
+            { status: 403 }
+          );
+        }
         if (val.status === 'done') {
           const statusCode = val.statusCode || 200;
           return NextResponse.json(val.responseBody, { status: statusCode });
@@ -117,13 +137,13 @@ export async function withIdempotency(
     response = await handler();
   } catch (handlerErr) {
     // If handler throws error, remove reservation so retry can succeed
-    await mutationRef.remove().catch((e) => console.warn('[Idempotency] Gagal menghapus reservasi setelah error:', e));
+    await adminDatabase.ref(path).remove().catch((e) => console.warn('[Idempotency] Gagal menghapus reservasi setelah error:', e));
     throw handlerErr;
   }
 
   // If handler returned error status (>= 400), remove reservation so retry can succeed
   if (response.status >= 400) {
-    await mutationRef.remove().catch((e) => console.warn('[Idempotency] Gagal menghapus reservasi setelah status error:', e));
+    await adminDatabase.ref(path).remove().catch((e) => console.warn('[Idempotency] Gagal menghapus reservasi setelah status error:', e));
     return response;
   }
 
@@ -137,9 +157,10 @@ export async function withIdempotency(
       responseData = { status: response.status, ok: true };
     }
 
-    await mutationRef.set({
+    await adminDatabase.ref(path).set({
       status: 'done',
-      actorUid: actorUid || 'system',
+      actorUid: currentActor,
+      endpoint: currentEndpoint,
       startedAt: now,
       completedAt: Date.now(),
       statusCode: response.status,

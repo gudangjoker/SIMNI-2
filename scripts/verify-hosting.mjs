@@ -11,13 +11,19 @@ async function walk(dir) { for(const item of await readdir(dir,{withFileTypes:tr
 } }
 await walk('public');
 if (actual.filter(f=>f!=='build-manifest.json').sort().join('\n') !== Object.keys(manifest.files).sort().join('\n')) throw Error('Hosting contains missing or unexpected files');
+async function readSourceFile(file) {
+  if (!file.startsWith('templates/')) return readFile(file);
+  for (const candidate of [file.slice(10), file, 'public/' + file]) {
+    try { return await readFile(candidate); } catch {}
+  }
+  throw Error('Missing template source: ' + file);
+}
 for(const [file,expected] of Object.entries(manifest.files)) {
   const built=await readFile('public/'+file);
   if(hash(built)!==expected) throw Error('Modified artifact: '+file);
   if(/^(?:chat|edge|qa|test-output)\/|firebase-messaging-sw|mock-adapter/.test(file)) throw Error('Forbidden Hosting asset: '+file);
   if(file.startsWith('vendor/')) continue;
-  const source=await readFile(file.startsWith('templates/')?file.slice(10):file);
-  const comparable=file==='index.html'?Buffer.from(built.toString().replace(/  <meta name="simni-edge-url" content="[^"]+">\n<\/head>/,'</head>')):built;
-  if(hash(source)!==hash(comparable)) throw Error('Unbuilt source change: '+file);
+  const source=await readSourceFile(file);
+  if(hash(source)!==hash(built)) throw Error('Unbuilt source change: '+file);
 }
 console.log('VERIFIED '+manifest.version+' '+manifest.buildId+' ('+Object.keys(manifest.files).length+' files; no rebuild)');

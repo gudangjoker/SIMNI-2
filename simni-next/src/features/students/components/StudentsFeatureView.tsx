@@ -13,9 +13,9 @@ import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { 
   UserPlus, Search, CheckSquare, Square, Trash2, 
-  Edit, Eye, User, Sparkles, AlertCircle, QrCode,
+  Edit, User, AlertCircle, QrCode,
   FileDown, Upload, Download, CheckCircle, AlertTriangle, Layers,
-  UserMinus, LogOut, ArrowRightLeft, School, Printer
+  UserMinus, Printer
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import {
@@ -199,6 +199,13 @@ export default function StudentsFeatureView() {
     setIsProcessingMutation(true);
 
     try {
+      const res = await dbRemove(`Siswa/${targetMutationStudent.NISN}`, targetMutationStudent.Kelas, academicYear);
+
+      if (!res.success) {
+        toast(res.error || 'Gagal menghapus data siswa.', 'error');
+        return;
+      }
+
       mutateOutStudent(
         targetMutationStudent.NISN,
         finalReason,
@@ -206,13 +213,6 @@ export default function StudentsFeatureView() {
         currentUser?.name || 'Guru / Admin',
         mutationType === 'hapus_permanen'
       );
-
-      const res = await dbRemove(`Siswa/${targetMutationStudent.NISN}`, targetMutationStudent.Kelas, academicYear);
-
-      if (!res.success) {
-        toast(res.error || 'Gagal menghapus data siswa.', 'error');
-        return;
-      }
 
       const next = { ...studentsMap };
       delete next[targetMutationStudent.NISN];
@@ -236,10 +236,6 @@ export default function StudentsFeatureView() {
     } finally {
       setIsProcessingMutation(false);
     }
-  };
-
-  const handleDeleteSingle = (student: Student) => {
-    openMutationModal(student);
   };
 
   // Batch actions
@@ -380,13 +376,15 @@ export default function StudentsFeatureView() {
       const updatedStudents = { ...studentsMap };
       for (const st of parsedStudents) {
         const res = await dbSet<Student>(`Siswa/${st.NISN}`, st, st.Kelas, academicYear);
-        if (res.pending) anyPending = true;
-        // Smart merge / upsert based on 10-digit NISN to prevent teacher conflicts
-        updatedStudents[st.NISN] = {
-          ...(updatedStudents[st.NISN] || {}),
-          ...st
-        };
-        savedCount++;
+        if (res.success) {
+          if (res.pending) anyPending = true;
+          // Smart merge / upsert based on 10-digit NISN to prevent teacher conflicts
+          updatedStudents[st.NISN] = {
+            ...(updatedStudents[st.NISN] || {}),
+            ...st
+          };
+          savedCount++;
+        }
       }
       setCollection('students', updatedStudents);
       if (anyPending) {

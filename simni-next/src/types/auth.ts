@@ -4,7 +4,7 @@ export type UserRole = 'superuser' | 'kepala_sekolah' | 'operator' | 'guru_kelas
 
 export type SpecialistGradeLevel = '1-3' | '4-6' | 'all';
 
-export type SpecialistSubject = 'PJOK' | 'PAI' | 'Bahasa Inggris' | 'Bahasa Arab' | 'Komputer' | 'Bahasa Sunda' | 'Seni Musik' | 'Seni Rupa';
+export type SpecialistSubject = 'PJOK' | 'PAI' | 'Bahasa Inggris' | 'Bahasa Arab' | 'Komputer' | 'Bahasa Sunda' | 'Seni Musik' | 'Seni Rupa' | 'BTQ' | 'Tahfidz';
 
 export type ClassId = 
   | '1A' | '1B' | '2A' | '2B' | '3A' | '3B' 

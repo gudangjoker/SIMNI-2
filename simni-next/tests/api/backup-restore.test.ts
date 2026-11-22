@@ -45,6 +45,7 @@ vi.mock('@/lib/firebase/admin', () => ({
 
 vi.mock('@/lib/auth/server-session', () => ({
   requireAuth: vi.fn(),
+  invalidateAccountsCache: vi.fn(),
 }));
 
 describe('Server-Side Backup and Restore API (tests/api/backup-restore.test.ts)', () => {
@@ -292,6 +293,109 @@ describe('Server-Side Backup and Restore API (tests/api/backup-restore.test.ts)'
       expect(historyEntry.version).toBe('2.0');
       expect(historyEntry.checksum).toBe(validChecksum);
       expect(historyEntry.restoredBy).toBe('SUPERUSER_UID');
+    });
+
+    it('menulis sub-path granular pada administrativeOperations (tanpa menghapus otp/rateLimits/invites) dan menaikkan sessionVersion secara monotonik', async () => {
+      vi.mocked(requireAuth).mockResolvedValue({
+        session: {
+          uid: 'SUPERUSER_UID',
+          name: 'Super Administrator',
+          email: 'admin@sekolah.id',
+          role: 'superuser',
+          assignedClass: '1A',
+        },
+      });
+
+      // Seed live ephemeral nodes & existing user with sessionVersion = 5
+      rtdbStore['administrativeOperations/otp'] = { live_otp_hash: { codeHash: 'abc' } };
+      rtdbStore['administrativeOperations/rateLimits'] = { live_ip: { count: 3 } };
+      rtdbStore['/'] = {
+        workspaces: {
+          ws_kelas1a: rtdbStore['workspaces/ws_kelas1a'],
+        },
+        administrativeOperations: {
+          otp: { live_otp_hash: { codeHash: 'abc' } },
+          rateLimits: { live_ip: { count: 3 } },
+          accounts: {
+            users: [
+              {
+                uid: 'USR_1',
+                name: 'Guru 1',
+                email: 'guru1@sekolah.id',
+                role: 'guru_kelas',
+                assignedClass: '1A',
+                sessionVersion: 5,
+              },
+            ],
+          },
+        },
+      };
+
+      const targetData = {
+        workspaces: {
+          ws_kelas1a: {
+            settings: {
+              identity: {
+                nama_aplikasi: 'SIMNI SD Restored',
+                tahun_pelajaran: '2026/2027',
+              },
+            },
+          },
+        },
+        administrativeOperations: {
+          otp: { old_backup_otp: { codeHash: 'stale' } },
+          invites: { old_invite: { isUsed: false } },
+          processedMutations: { old_mut: { status: 'done' } },
+          accounts: {
+            users: [
+              {
+                uid: 'USR_1',
+                name: 'Guru 1 Restored',
+                email: 'guru1@sekolah.id',
+                role: 'guru_kelas',
+                assignedClass: '1A',
+                sessionVersion: 2, // Old sessionVersion in backup (< 5)
+              },
+            ],
+          },
+          promotions: {
+            proposals: { P1: { id: 'P1', status: 'pending' } },
+          },
+        },
+      };
+
+      const validChecksum = computeCanonicalChecksum(targetData);
+
+      const req = new NextRequest('http://localhost:3000/api/admin/backup', {
+        method: 'PUT',
+        body: JSON.stringify({
+          version: '2.0',
+          checksum: validChecksum,
+          data: targetData,
+        }),
+      });
+
+      const res = await PUT(req);
+      expect(res.status).toBe(200);
+
+      // Pastikan node root 'administrativeOperations' TIDAK ditimpa bulat-bulat
+      expect(rtdbStore['administrativeOperations']).toBeUndefined();
+      // Ephemeral nodes live tetap utuh
+      expect(rtdbStore['administrativeOperations/otp']).toEqual({ live_otp_hash: { codeHash: 'abc' } });
+      expect(rtdbStore['administrativeOperations/rateLimits']).toEqual({ live_ip: { count: 3 } });
+      expect(rtdbStore['administrativeOperations/invites']).toBeUndefined();
+      expect(rtdbStore['administrativeOperations/processedMutations']).toBeUndefined();
+
+      // Sub-path granular non-ephemeral dipulihkan dan sessionVersion naik monotonik: max(5, 2) + 1 = 6
+      const restoredAccounts = rtdbStore['administrativeOperations/accounts'] as {
+        users: Array<{ uid: string; sessionVersion: number }>;
+      };
+      expect(restoredAccounts).toBeDefined();
+      expect(restoredAccounts.users[0].uid).toBe('USR_1');
+      expect(restoredAccounts.users[0].sessionVersion).toBe(6);
+      expect(rtdbStore['administrativeOperations/promotions']).toEqual({
+        proposals: { P1: { id: 'P1', status: 'pending' } },
+      });
     });
   });
 });

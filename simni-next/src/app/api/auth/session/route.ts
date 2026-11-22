@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSignedSessionToken, verifySignedSessionToken } from '@/lib/auth/session-token';
-import { requireAuth } from '@/lib/auth/server-session';
-import { getAccountsDAL } from '@/lib/dal/accounts-dal';
+import { requireAuth, validateCsrfOrigin, invalidateAccountsCache } from '@/lib/auth/server-session';
+import { getAccountsDAL, bumpUserSessionVersionDAL } from '@/lib/dal/accounts-dal';
 import { workspaceIdForClass, workspaceIdForSpecialist } from '@/lib/auth/workspace-registry';
 import { toSafeUserDTO } from '@/lib/security/dto';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { rateLimit } from '@/lib/security/rate-limit';
 import { logAuditEvent } from '@/lib/audit/audit-service';
 import { getOrGenerateCorrelationId } from '@/lib/security/correlation';
+import { checkContentLength, MAX_JSON_BODY_BYTES } from '@/lib/security/request-size';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,10 +76,13 @@ async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedTokenIden
  * syncs custom claims to Firebase Auth, and issues an HttpOnly signed cookie.
  */
 export async function POST(req: NextRequest) {
+  const sizeError = checkContentLength(req, MAX_JSON_BODY_BYTES);
+  if (sizeError) return sizeError;
+
   try {
     const ip =
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
       req.headers.get('x-real-ip')?.trim() ||
-      req.headers.get('x-forwarded-for')?.split(',').pop()?.trim() ||
       'unknown';
     const limitCheck = await rateLimit(`session_auth_${ip}`, 10, 60);
     if (!limitCheck.allowed) {
@@ -125,9 +129,18 @@ export async function POST(req: NextRequest) {
       return apiError('Layanan direktori akun sementara tidak tersedia.', err instanceof Error ? err.message : undefined, 503);
     }
 
-    const matchedUser = accounts.find(
-      (a) => a.uid === uid || (email && a.email && a.email.toLowerCase() === email.toLowerCase())
-    );
+    let matchedUser = accounts.find((a) => a.uid === uid);
+    if (!matchedUser && email) {
+      const emailMatchedUser = accounts.find(
+        (a) => Boolean(a.email) && a.email.toLowerCase() === email.toLowerCase()
+      );
+      if (emailMatchedUser) {
+        if (decodedToken.email_verified === false) {
+          return apiError('Email belum diverifikasi.', undefined, 403);
+        }
+        matchedUser = emailMatchedUser;
+      }
+    }
 
     if (!matchedUser) {
       return apiError('Akun pengguna tidak terdaftar dalam direktori sekolah yang sah.', undefined, 401);
@@ -218,32 +231,41 @@ export async function GET(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!validateCsrfOrigin(req)) {
+    return apiError('Pelanggaran keamanan CSRF: Permintaan penutupan sesi dari origin tidak sah.', undefined, 403);
+  }
+
   const sessionCookie = req.cookies.get('simni_session');
-  let actorUid = 'unknown';
-  let actorName = 'Unknown';
-  let actorRole: UserSession['role'] = 'guru_kelas';
-  let wsId = 'admin-kelas-3a';
 
   if (sessionCookie?.value) {
     const verified = await verifySignedSessionToken(sessionCookie.value.trim());
     if (verified) {
-      actorUid = verified.uid;
-      actorName = verified.name || 'Unknown';
-      actorRole = verified.role;
-      wsId = workspaceIdForClass(verified.assignedClass);
+      const actorUid = verified.uid;
+      const actorName = verified.name || 'Unknown';
+      const actorRole = verified.role;
+      const wsId =
+        verified.workspaceId ||
+        (verified.assignedClass ? workspaceIdForClass(verified.assignedClass) : 'ws_admin');
+
+      try {
+        await bumpUserSessionVersionDAL({ uid: verified.uid, email: verified.email });
+      } catch (svErr) {
+        console.warn('[Session Logout] Gagal menaikkan sessionVersion:', svErr);
+      }
+      invalidateAccountsCache();
+
+      const requestId = getOrGenerateCorrelationId(req);
+      await logAuditEvent({
+        requestId,
+        actorUid,
+        actorName,
+        actorRole,
+        action: 'AUTH_LOGOUT',
+        workspaceId: wsId,
+        status: 'success'
+      });
     }
   }
-
-  const requestId = getOrGenerateCorrelationId(req);
-  await logAuditEvent({
-    requestId,
-    actorUid,
-    actorName,
-    actorRole,
-    action: 'AUTH_LOGOUT',
-    workspaceId: wsId,
-    status: 'success'
-  });
 
   const response = NextResponse.json({
     success: true,

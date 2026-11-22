@@ -521,10 +521,10 @@ export function parseAndValidateClassBackup(
   }
 }
 
-export function restoreClassBackupToSystem(
+export async function restoreClassBackupToSystem(
   payload: ClassBackupPayload,
   mode: 'overwrite' | 'merge'
-): void {
+): Promise<boolean> {
   const store = useAppStore.getState();
 
   let nextStudents = mode === 'overwrite' ? {} : { ...store.students };
@@ -622,11 +622,11 @@ export function restoreClassBackupToSystem(
 
     // Persistensi ke Firebase Realtime Database melalui server endpoint
     if (process.env.NODE_ENV !== 'test') {
-      void fetch('/api/settings', {
+      const res = await fetch('/api/settings', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Idempotency-Key': `restore_${classId}_${Date.now()}`
+          'x-mutation-id': `restore_${classId}_${Date.now()}`
         },
         body: JSON.stringify({
           action: 'restore_class_backup',
@@ -635,11 +635,16 @@ export function restoreClassBackupToSystem(
           mode,
           payload
         })
-      }).catch((err) => {
-        console.warn('[Backup Restore] Gagal menyinkronkan pemulihan kelas ke server:', err);
       });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+        throw new Error(
+          errBody.error || errBody.message || `Gagal menyinkronkan pemulihan kelas ke server (HTTP ${res.status}).`
+        );
+      }
     }
   }
+  return true;
 }
 
 // ---------------------------------------------------------------------
@@ -658,7 +663,7 @@ export function exportMasterDatabaseJson(
         try {
           const val = localStorage.getItem(key);
           allWorkspaces[key] = val ? JSON.parse(val) : null;
-        } catch (e) {}
+        } catch {}
       }
     }
   }
@@ -759,7 +764,7 @@ export function restoreMasterDatabaseToSystem(payload: MasterBackupPayload): voi
       ) {
         try {
           localStorage.setItem(key, JSON.stringify(val));
-        } catch (e) {}
+        } catch {}
       }
     });
   }
@@ -767,6 +772,20 @@ export function restoreMasterDatabaseToSystem(payload: MasterBackupPayload): voi
   // 7. Set Tahun Ajaran Aktif jika ada
   if (payload.activeAcademicYear) {
     store.setAcademicYear(payload.activeAcademicYear);
+  }
+
+  // 8. Sinkronkan pemulihan Master Database ke server ketika online
+  if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'test') {
+    void fetch('/api/admin/backup', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-mutation-id': `restore_master_${Date.now()}`
+      },
+      body: JSON.stringify(payload)
+    }).catch((err) => {
+      console.warn('[MasterBackup] Gagal menyinkronkan pemulihan Master Database ke server:', err);
+    });
   }
 }
 

@@ -6,16 +6,12 @@
   "scripts": {
     "build": "npm run build:hosting",
     "build:hosting": "node scripts/build-hosting.mjs",
-    "test:runtime": "node qa/runtime-sandbox-test.js",
-    "test:security": "node qa/security-contract-regression.mjs",
-    "test:static": "node qa/static-contract-regression.mjs",
-    "test:gadm": "node qa/gadm-engine-regression.mjs",
-    "test:gadm-mobile": "node qa/gadm-mobile-workflow-test.mjs",
-    "test:lps": "node qa/lps-contract-regression.mjs && node qa/excel-template-regression.mjs",
-    "test:e2e": "node qa/academic-uiux-regression.mjs",
+    "verify:hosting": "node scripts/verify-hosting.mjs",
     "verify:dependencies": "npm ls --all --omit=dev",
-    "verify": "node qa/tahap7-final-runner.mjs",
-    "test:no-chat": "node qa/chat-removal-regression.mjs"
+    "typecheck": "npm --prefix simni-next run typecheck",
+    "lint": "npm --prefix simni-next run lint",
+    "test": "npm --prefix simni-next run test",
+    "verify": "node scripts/verify-hosting.mjs && npm --prefix simni-next run typecheck && npm --prefix simni-next run test"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.1",

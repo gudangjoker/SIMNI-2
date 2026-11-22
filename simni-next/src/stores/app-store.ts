@@ -87,8 +87,8 @@ export interface AppState {
     processorName: string,
     notes?: string
   ) => void;
-  restoreAlumniStudent: (alumniId: string) => void;
-  restoreMutatedStudent: (mutationId: string) => void;
+  restoreAlumniStudent: (alumniId: string, targetClass?: ClassId) => void;
+  restoreMutatedStudent: (mutationId: string, targetClass?: ClassId) => void;
 
   setCollection: <K extends keyof Omit<AppState, 'proposals' | 'accounts' | 'alumni' | 'mutations' | 'currentUser' | 'activeKelas' | 'academicYear' | 'setCurrentUser' | 'initSessionFromStorage' | 'setActiveKelas' | 'setAcademicYear' | 'setAccounts' | 'updateUserAssignment' | 'resetAccountsToDefault' | 'submitPromotionProposal' | 'approvePromotionProposal' | 'rejectPromotionProposal' | 'directTransferStudent' | 'mutateOutStudent' | 'graduateBatchStudents' | 'restoreAlumniStudent' | 'restoreMutatedStudent' | 'setCollection' | 'resetStore'>>(
     key: K,
@@ -332,11 +332,26 @@ export const useAppStore = create<AppState>((set) => ({
 
   directTransferStudent: (nisn, targetClass, targetAcademicYear) => {
     set((state) => {
-      if (!state.students[nisn]) return state;
+      const student = state.students[nisn];
+      if (!student) return state;
+      const fromClass = student.Kelas;
+      const resolvedYear = (targetAcademicYear || state.academicYear).replace(/\//g, '-');
+      void mutationQueue.enqueue(
+        '/api/students/promotions',
+        'POST',
+        {
+          action: 'direct_transfer',
+          nisn,
+          fromClass,
+          targetClass,
+          academicYear: resolvedYear
+        },
+        state.currentUser?.uid
+      );
       const updatedStudents = {
         ...state.students,
         [nisn]: {
-          ...state.students[nisn],
+          ...student,
           Kelas: targetClass
         }
       };
@@ -409,21 +424,35 @@ export const useAppStore = create<AppState>((set) => ({
     });
   },
 
-  restoreAlumniStudent: (alumniId) => {
+  restoreAlumniStudent: (alumniId, targetClass) => {
     set((state) => {
-      const record = state.alumni.find((a) => a.id === alumniId);
+      const record = state.alumni.find((a) => a.id === alumniId || a.nisn === alumniId);
       if (!record) return state;
 
+      const resolvedTargetClass = targetClass || record.kelasTerakhir;
       const restoredStudent: Student = {
         ID_Siswa: `SISWA_${record.nisn}`,
         NISN: record.nisn,
         'Nama Lengkap': record.namaLengkap,
-        Kelas: record.kelasTerakhir,
+        Kelas: resolvedTargetClass,
         status: 'aktif'
       };
 
-      const nextAlumni = state.alumni.filter((a) => a.id !== alumniId);
+      const nextAlumni = state.alumni.filter((a) => a.id !== record.id);
       saveStoredAlumni(nextAlumni);
+      void mutationQueue.enqueue(
+        '/api/students/promotions',
+        'POST',
+        {
+          action: 'restore_alumni',
+          alumniId: record.id,
+          nisn: record.nisn,
+          targetClass: resolvedTargetClass,
+          academicYear: state.academicYear.replace(/\//g, '-'),
+          student: restoredStudent
+        },
+        state.currentUser?.uid
+      );
 
       return {
         students: {
@@ -435,21 +464,35 @@ export const useAppStore = create<AppState>((set) => ({
     });
   },
 
-  restoreMutatedStudent: (mutationId) => {
+  restoreMutatedStudent: (mutationId, targetClass) => {
     set((state) => {
       const record = state.mutations.find((m) => m.id === mutationId);
       if (!record) return state;
 
+      const resolvedTargetClass = targetClass || record.kelasAsal;
       const restoredStudent: Student = {
         ID_Siswa: `SISWA_${record.nisn}`,
         NISN: record.nisn,
         'Nama Lengkap': record.namaLengkap,
-        Kelas: record.kelasAsal,
+        Kelas: resolvedTargetClass,
         status: 'aktif'
       };
 
       const nextMutations = state.mutations.filter((m) => m.id !== mutationId);
       saveStoredMutations(nextMutations);
+      void mutationQueue.enqueue(
+        '/api/students/promotions',
+        'POST',
+        {
+          action: 'restore_mutation',
+          mutationId,
+          nisn: record.nisn,
+          targetClass: resolvedTargetClass,
+          academicYear: state.academicYear.replace(/\//g, '-'),
+          student: restoredStudent
+        },
+        state.currentUser?.uid
+      );
 
       return {
         students: {

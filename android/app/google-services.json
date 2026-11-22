@@ -1,22 +1,22 @@
 {
   "project_info": {
-    "project_number": "618633503047",
-    "firebase_url": "https://admin-kelas-3a-default-rtdb.asia-southeast1.firebasedatabase.app",
-    "project_id": "admin-kelas-3a",
-    "storage_bucket": "admin-kelas-3a.firebasestorage.app"
+    "project_number": "380331779077",
+    "firebase_url": "https://simni-pro-app-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "simni-pro-app",
+    "storage_bucket": "simni-pro-app.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:618633503047:android:ab7fa40b94c01d4b7a2c62",
+        "mobilesdk_app_id": "1:380331779077:android:ab7fa40b94c01d4b7a2c62",
         "android_client_info": {
-          "package_name": "id.sch.simni.app"
+          "package_name": "id.sch.simni.pro"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDfnvWCvkfj9L9ES_PD4STqBV_BTptKrhQ"
+          "current_key": "AIzaSyBaMzTXxsg6acwxDwCWbj2PrGLKtXroeow"
         }
       ],
       "services": {

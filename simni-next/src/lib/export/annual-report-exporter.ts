@@ -6,7 +6,7 @@ import { Grade, LearningObjective } from '@/types/grade';
 import { JournalEntry } from '@/types/journal';
 import { Note } from '@/types/note';
 import { ClassId } from '@/types/auth';
-import { escapeCsvCell, sanitizeHTML } from '@/lib/utils/sanitize';
+import { escapeCsvCell, sanitizeHTML, sanitizeSpreadsheetCell } from '@/lib/utils/sanitize';
 
 export interface ReportExportData {
   settings: SchoolSettings;
@@ -58,14 +58,14 @@ export async function generateMasterExcelWorkbook(data: ReportExportData): Promi
   s1.getCell('A1').font = { size: 14, bold: true, color: { argb: `FF${PRIMARY_COLOR}` } };
 
   const identityRows = [
-    ['Nama Sekolah', data.settings.nama_sekolah],
-    ['Yayasan', data.settings.nama_yayasan],
-    ['Kelas / Rombel', `Kelas ${data.classId}`],
-    ['Tahun Ajaran', data.academicYear],
-    ['Wali Kelas / Guru Pengampu', data.teacherName || data.settings.wali_kelas || '-'],
-    ['NUPTK Guru', data.settings.nuptk_wali_kelas || '-'],
-    ['Kepala Sekolah', data.settings.kepala_sekolah || '-'],
-    ['NUKS Kepala Sekolah', data.settings.nuks_kepala_sekolah || '-'],
+    ['Nama Sekolah', sanitizeSpreadsheetCell(data.settings.nama_sekolah)],
+    ['Yayasan', sanitizeSpreadsheetCell(data.settings.nama_yayasan)],
+    ['Kelas / Rombel', `Kelas ${sanitizeSpreadsheetCell(data.classId)}`],
+    ['Tahun Ajaran', sanitizeSpreadsheetCell(data.academicYear)],
+    ['Wali Kelas / Guru Pengampu', sanitizeSpreadsheetCell(data.teacherName || data.settings.wali_kelas || '-')],
+    ['NUPTK Guru', sanitizeSpreadsheetCell(data.settings.nuptk_wali_kelas || '-')],
+    ['Kepala Sekolah', sanitizeSpreadsheetCell(data.settings.kepala_sekolah || '-')],
+    ['NUKS Kepala Sekolah', sanitizeSpreadsheetCell(data.settings.nuks_kepala_sekolah || '-')],
     ['Tanggal Ekspor Dokumen', new Date().toLocaleDateString('id-ID', { dateStyle: 'full' })],
     ['Total Siswa Terdaftar', `${data.students.length} Siswa`]
   ];
@@ -104,11 +104,11 @@ export async function generateMasterExcelWorkbook(data: ReportExportData): Promi
   data.students.forEach((st, idx) => {
     const row = s2.addRow([
       idx + 1,
-      st.NISN,
-      st['Nama Lengkap'],
-      st.Panggilan || '-',
-      st.Kelas,
-      st.Kelompok || '-'
+      sanitizeSpreadsheetCell(st.NISN),
+      sanitizeSpreadsheetCell(st['Nama Lengkap']),
+      sanitizeSpreadsheetCell(st.Panggilan || '-'),
+      sanitizeSpreadsheetCell(st.Kelas),
+      sanitizeSpreadsheetCell(st.Kelompok || '-')
     ]);
     row.eachCell((c) => { c.border = BORDER_STYLE; });
     row.getCell(1).alignment = { horizontal: 'center' };
@@ -154,7 +154,16 @@ export async function generateMasterExcelWorkbook(data: ReportExportData): Promi
     const total = h + s + i + a;
     const pct = total > 0 ? `${Math.round((h / total) * 100)}%` : '100%';
 
-    const row = s3.addRow([idx + 1, st.NISN, st['Nama Lengkap'], h, s, i, a, pct]);
+    const row = s3.addRow([
+      idx + 1,
+      sanitizeSpreadsheetCell(st.NISN),
+      sanitizeSpreadsheetCell(st['Nama Lengkap']),
+      h,
+      s,
+      i,
+      a,
+      pct
+    ]);
     row.eachCell((c) => { c.border = BORDER_STYLE; });
     row.getCell(1).alignment = { horizontal: 'center' };
     row.getCell(2).alignment = { horizontal: 'center' };
@@ -196,10 +205,10 @@ export async function generateMasterExcelWorkbook(data: ReportExportData): Promi
     data.grades.forEach((g, idx) => {
       const row = s4.addRow([
         idx + 1,
-        g.NISN,
-        g['Nama Lengkap'],
-        g.mapel,
-        g.learningObjectiveId,
+        sanitizeSpreadsheetCell(g.NISN),
+        sanitizeSpreadsheetCell(g['Nama Lengkap']),
+        sanitizeSpreadsheetCell(g.mapel),
+        sanitizeSpreadsheetCell(g.learningObjectiveId),
         g.nilai
       ]);
       row.eachCell((c) => { c.border = BORDER_STYLE; });
@@ -244,11 +253,11 @@ export async function generateMasterExcelWorkbook(data: ReportExportData): Promi
     data.journals.forEach((j, idx) => {
       const row = s5.addRow([
         idx + 1,
-        j.Tanggal,
-        `Jam ke-${j.Jam_Ke}`,
-        j.Mapel,
-        j.Materi,
-        j.Keterangan || '-'
+        sanitizeSpreadsheetCell(j.Tanggal),
+        sanitizeSpreadsheetCell(`Jam ke-${j.Jam_Ke}`),
+        sanitizeSpreadsheetCell(j.Mapel),
+        sanitizeSpreadsheetCell(j.Materi),
+        sanitizeSpreadsheetCell(j.Keterangan || '-')
       ]);
       row.eachCell((c) => { c.border = BORDER_STYLE; });
       row.getCell(1).alignment = { horizontal: 'center' };
@@ -290,10 +299,10 @@ export async function generateMasterExcelWorkbook(data: ReportExportData): Promi
     data.notes.forEach((n, idx) => {
       const row = s6.addRow([
         idx + 1,
-        n.Tanggal,
-        n.NISN,
-        n['Nama Lengkap'],
-        n.Catatan
+        sanitizeSpreadsheetCell(n.Tanggal),
+        sanitizeSpreadsheetCell(n.NISN),
+        sanitizeSpreadsheetCell(n['Nama Lengkap']),
+        sanitizeSpreadsheetCell(n.Catatan)
       ]);
       row.eachCell((c) => { c.border = BORDER_STYLE; });
       row.getCell(1).alignment = { horizontal: 'center' };

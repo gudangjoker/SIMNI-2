@@ -38,25 +38,25 @@
     const FIREBASE_CONFIG =
         Object.freeze({
             apiKey:
-                'AIzaSyBFA_-C90fP9vh6fbIfJaGSab-ctQxzJf0',
+                'AIzaSyBaMzTXxsg6acwxDwCWbj2PrGLKtXroeow',
 
             authDomain:
-                'admin-kelas-3a.firebaseapp.com',
+                'simni-pro-app.firebaseapp.com',
 
             databaseURL:
-                'https://admin-kelas-3a-default-rtdb.asia-southeast1.firebasedatabase.app',
+                'https://simni-pro-app-default-rtdb.asia-southeast1.firebasedatabase.app',
 
             projectId:
-                'admin-kelas-3a',
+                'simni-pro-app',
 
             storageBucket:
-                'admin-kelas-3a.firebasestorage.app',
+                'simni-pro-app.firebasestorage.app',
 
             messagingSenderId:
-                '618633503047',
+                '380331779077',
 
             appId:
-                '1:618633503047:web:43ac72d77a93d2b97a2c62'
+                '1:380331779077:web:50f24178bcc5ffd0c7286c'
         });
 
     const REQUIRED_FIREBASE_KEYS =

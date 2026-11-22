@@ -3,14 +3,14 @@
 import React, { useState, useMemo } from 'react';
 import { 
   ArrowLeft, RotateCcw, Check, Plus, Trash2, ChevronUp, ChevronDown, 
-  Layers, ListOrdered, FileSpreadsheet, Search, Copy, AlertTriangle, 
-  Sparkles, CheckCircle2, Sliders, Info
+  Layers, ListOrdered, Search, Copy, AlertTriangle, 
+  Sparkles, CheckCircle2, Sliders
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { 
-  LPSBLPTemplate, LPSAspect, LPSBLPSection, LPSIndicator, LPSEvalType,
+  LPSBLPTemplate, LPSAspect, LPSBLPSection, LPSEvalType,
   DEFAULT_LPS_TEMPLATE, DEFAULT_BLP_TEMPLATE 
 } from '@/types/lps-blp-template';
 

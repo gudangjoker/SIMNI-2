@@ -4,8 +4,8 @@ export const AcademicYearStatusSchema = z.enum(['draft', 'active', 'closed', 'ar
 export const AcademicYearSemesterSchema = z.union([z.literal(1), z.literal(2)]);
 
 export const AcademicYearSchema = z.object({
-  id: z.string().min(1, 'ID Tahun Ajaran wajib diisi.'),
-  name: z.string().regex(/^\d{4}\/\d{4}$/, 'Format tahun ajaran harus YYYY/YYYY (contoh: 2024/2025).'),
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, 'ID tahun ajaran tidak valid'),
+  name: z.string().regex(/^\d{4}[\/-]\d{4}$/, 'Format tahun ajaran harus YYYY/YYYY atau YYYY-YYYY (contoh: 2026/2027 atau 2026-2027).'),
   semester: AcademicYearSemesterSchema,
   status: AcademicYearStatusSchema,
   isLocked: z.boolean().default(false),
@@ -28,7 +28,7 @@ export const CreateAcademicYearSchema = AcademicYearSchema.omit({
 });
 
 export const UpdateAcademicYearStatusSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, 'ID tahun ajaran tidak valid'),
   status: AcademicYearStatusSchema,
   notes: z.string().max(500).optional()
 });

@@ -996,11 +996,11 @@ function renderNilaiGrid() {
     body.innerHTML = students
         .map((student, index) => {
             const grade = gradeForStudentTP(student, tp);
-            const studentId = student.ID_Siswa || student.id_siswa || student.NISN || '';
+            const studentId = escapeHTML(student.ID_Siswa || student.id_siswa || student.NISN || '');
             const nama = escapeHTML(student['Nama Lengkap'] || student.nama || student.Nama || 'Siswa');
             const nisn = escapeHTML(student.NISN || student.id_siswa || '');
             const baselineScore = academicScore(grade?.nilai) !== null ? escapeHTML(grade.nilai) : '';
-            const recordId = grade?.ID_Nilai || '';
+            const recordId = escapeHTML(grade?.ID_Nilai || '');
             return `<tr class="hover:bg-slate-50 dark:hover:bg-[#111111] transition-colors"><td class="p-4 text-xs font-bold text-slate-400">${index + 1}</td><td class="p-4 font-bold text-sm">${nama}<input type="hidden" class="n-nisn" data-student-id="${studentId}" value="${nisn}"><input type="hidden" class="n-nm" value="${nama}"></td><td class="p-4 text-center"><input data-baseline="${baselineScore}" data-record-id="${recordId}" data-draft-key="${studentId}:score" type="number" aria-label="Nilai ${nama}" min="0" max="100" class="n-scr w-20 p-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-black text-center rounded-lg font-bold focus:ring-2 focus:ring-primary focus:outline-none" value="${baselineScore}"></td></tr>`;
         }).join('');
     SIMNIFormDrafts.restore(body);

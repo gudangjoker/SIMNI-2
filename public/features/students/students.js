@@ -41,6 +41,7 @@ function renderSiswaList() {
 
     grid.innerHTML = filtered.map((student) => {
         const nisn = normalizeNisn(student.NISN);
+        const safeNisn = escapeHTML(nisn);
         const photo = escapeHTML(studentPhotoUrl(student));
         const isSelected = selectedStudentNisns.has(nisn);
         const cardBorderClass = isSelected
@@ -48,16 +49,16 @@ function renderSiswaList() {
             : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#111113] hover:border-primary/40';
         
         const checkboxHtml = isStudentSelectMode
-            ? `<input type="checkbox" data-select-nisn="${nisn}" ${isSelected ? 'checked' : ''} class="w-5 h-5 rounded-lg text-primary focus:ring-primary border-slate-300 dark:border-slate-700 cursor-pointer">`
+            ? `<input type="checkbox" data-select-nisn="${safeNisn}" ${isSelected ? 'checked' : ''} class="w-5 h-5 rounded-lg text-primary focus:ring-primary border-slate-300 dark:border-slate-700 cursor-pointer">`
             : '';
 
-        return `<div data-student-nisn="${nisn}" class="student-card simni-student-card ${cardBorderClass} p-4 rounded-2xl shadow-2xs border flex items-center gap-3 md:gap-4 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
+        return `<div data-student-nisn="${safeNisn}" class="student-card simni-student-card ${cardBorderClass} p-4 rounded-2xl shadow-2xs border flex items-center gap-3 md:gap-4 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
             ${checkboxHtml}
             <img src="${photo}" alt="Foto ${escapeHTML(student['Nama Lengkap'])}" class="w-14 h-14 md:w-16 md:h-16 rounded-2xl object-cover border-2 border-slate-100 dark:border-slate-800 shrink-0 shadow-2xs">
             <div class="flex-1 overflow-hidden">
                 <h4 class="font-bold text-slate-900 dark:text-slate-100 truncate text-sm md:text-base leading-snug">${escapeHTML(student['Nama Lengkap'])}</h4>
                 <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 mb-1.5 truncate"><span class="font-bold text-slate-700 dark:text-slate-200">${escapeHTML(student['Nama Panggilan'] || '-')}</span> &bull; <span>${escapeHTML(student.Kelompok || 'Belum Diatur')}</span></p>
-                <span class="simni-student-nisn">NISN: ${nisn}</span>
+                <span class="simni-student-nisn">NISN: ${safeNisn}</span>
             </div>
         </div>`;
     }).join('');

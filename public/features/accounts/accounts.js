@@ -92,7 +92,7 @@ function button(action, text, attrs = '', variant = 'secondary') {
     } else {
         cls += ' bg-slate-100 hover:bg-slate-200 dark:bg-[#1f2438] dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/60 dark:border-slate-700/60';
     }
-    return `<button type="button" class="${cls}" data-action="${action}" ${attrs}>${escape(text)}</button>`;
+    return `<button type="button" class="${cls}" data-action="${escape(action)}" ${attrs}>${escape(text)}</button>`;
 }
 
 function card(title, description, actions = '', icon = 'fa-user-circle', badge = '') {
@@ -100,7 +100,7 @@ function card(title, description, actions = '', icon = 'fa-user-circle', badge =
         <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-primary flex items-center justify-center text-xs flex-shrink-0 shadow-2xs"><i class="fas ${icon}"></i></span>
+                    <span class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-primary flex items-center justify-center text-xs flex-shrink-0 shadow-2xs"><i class="fas ${escape(icon)}"></i></span>
                     <h3 class="font-bold text-sm text-slate-800 dark:text-white truncate">${escape(title)}</h3>
                 </div>
                 ${badge ? `<div class="shrink-0">${badge}</div>` : ''}
@@ -169,7 +169,7 @@ function render() {
     if ($('accounts-subview')) $('accounts-subview').hidden = false;
 
     const meta = SECTION_META[section] || SECTION_META.requests;
-    if ($('accounts-subview-title')) $('accounts-subview-title').innerHTML = `<i class="fas ${meta.icon} text-primary mr-2"></i>${meta.title}`;
+    if ($('accounts-subview-title')) $('accounts-subview-title').innerHTML = `<i class="fas ${escape(meta.icon)} text-primary mr-2"></i>${escape(meta.title)}`;
     if ($('accounts-subview-desc')) $('accounts-subview-desc').textContent = meta.desc;
 
     // Action buttons on subview header
@@ -181,7 +181,7 @@ function render() {
             actionsEl.innerHTML = button('archive-history', 'Ekspor Riwayat', '', 'primary');
         } else if (section === 'year') {
             const start = Number(data.activeYear.slice(0, 4)), year = `${start + 1}-${start + 2}`;
-            actionsEl.innerHTML = button('save-draft', 'Susun Draf Baru', `data-year="${year}"`, 'primary');
+            actionsEl.innerHTML = button('save-draft', 'Susun Draf Baru', `data-year="${escape(year)}"`, 'primary');
         } else {
             actionsEl.innerHTML = '';
         }
@@ -217,7 +217,7 @@ function render() {
                     : '<span class="simni-badge-dot px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold border border-amber-500/20 shadow-2xs">Kosong</span>';
             return card(`Kelas ${s.classId}`,
                 p ? `${p.displayName || p.email} · ${statusLabel[p.status] || p.status}` : 'Belum ditugaskan guru',
-                s.systemOwned ? '<span class="text-xs text-slate-400 font-medium">Khusus Superuser</span>' : s.assignedUid ? (button('replace', 'Ganti Guru', uidAttr(s.assignedUid)) + button('unassign', 'Cabut Penugasan', uidAttr(s.assignedUid), 'danger')) : (button('assign', 'Tetapkan Guru', `data-class="${s.classId}"`, 'primary') + button('invite', 'Buat Undangan', `data-class="${s.classId}"`)),
+                s.systemOwned ? '<span class="text-xs text-slate-400 font-medium">Khusus Superuser</span>' : s.assignedUid ? (button('replace', 'Ganti Guru', uidAttr(s.assignedUid)) + button('unassign', 'Cabut Penugasan', uidAttr(s.assignedUid), 'danger')) : (button('assign', 'Tetapkan Guru', `data-class="${escape(s.classId)}"`, 'primary') + button('invite', 'Buat Undangan', `data-class="${escape(s.classId)}"`)),
                 'fa-chalkboard',
                 classBadge
             );
@@ -254,7 +254,7 @@ function render() {
                         ? '<span class="simni-badge-dot px-2.5 py-0.5 rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-400 text-[10px] font-bold border border-slate-500/20 shadow-2xs">Kedaluwarsa</span>'
                         : '<span class="simni-badge-dot px-2.5 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[10px] font-bold border border-purple-500/20 shadow-2xs">Aktif</span>';
             return card(`Undangan Kelas ${inv.classId}`, `${inv.email} · Berlaku s/d ${new Date(inv.expiresAt).toLocaleString('id-ID')}`,
-                button('invite', 'Buat Ulang', `data-class="${inv.classId}"`) + button('revoke-invite', 'Cabut', `data-class="${inv.classId}"`, 'danger'),
+                button('invite', 'Buat Ulang', `data-class="${escape(inv.classId)}"`) + button('revoke-invite', 'Cabut', `data-class="${escape(inv.classId)}"`, 'danger'),
                 'fa-envelope-open-text',
                 inviteBadge
             );
@@ -263,7 +263,7 @@ function render() {
     if (section === 'year') {
         const start = Number(data.activeYear.slice(0, 4)), year = `${start + 1}-${start + 2}`, draft = data.drafts[year];
         html = card(`Penempatan Tahun ${year}`, 'Siapkan susunan guru tahun berikutnya. Aktivasi penempatan tidak menghapus data tahun lama.',
-            button('save-draft', 'Susun Draf', `data-year="${year}"`, 'primary') + (draft ? button('activate-year', 'Tinjau & Aktifkan', `data-year="${year}"`) : ''),
+            button('save-draft', 'Susun Draf', `data-year="${escape(year)}"`, 'primary') + (draft ? button('activate-year', 'Tinjau & Aktifkan', `data-year="${escape(year)}"`) : ''),
             'fa-calendar-alt',
             draft ? '<span class="simni-badge-dot px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold border border-amber-500/20 shadow-2xs">Draf Siap</span>' : '<span class="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold border border-slate-200/60 dark:border-slate-700/60 shadow-2xs">Belum Ada</span>'
         );

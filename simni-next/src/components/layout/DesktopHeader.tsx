@@ -17,8 +17,6 @@ export const DesktopHeader: React.FC<{ onOpenDrawer: () => void }> = ({ onOpenDr
   const activeKelas = useAppStore((state) => state.activeKelas);
   const setActiveKelas = useAppStore((state) => state.setActiveKelas);
   const currentUser = useAppStore((state) => state.currentUser);
-  const setCurrentUser = useAppStore((state) => state.setCurrentUser);
-  const accounts = useAppStore((state) => state.accounts);
   const initSessionFromStorage = useAppStore((state) => state.initSessionFromStorage);
   const settings = useAppStore((state) => state.pengaturan);
 
@@ -117,33 +115,20 @@ export const DesktopHeader: React.FC<{ onOpenDrawer: () => void }> = ({ onOpenDr
         </div>
       </div>
 
-      {/* Sisi Kanan: Akun Switcher, Status Sinkronisasi, Tema, Profil */}
+      {/* Sisi Kanan: Identitas Akun Aktif, Status Sinkronisasi, Tema, Profil */}
       <div className="flex items-center gap-3">
-        {/* Quick Role / Preset Account Switcher */}
+        {/* Identitas Akun Aktif (Read-Only) */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg">
           <UserCheck className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-          <select
-            value={currentUser?.uid || (accounts[0]?.uid ?? 'USR_001')}
-            onChange={(e) => {
-              const selected = accounts.find((acc) => acc.uid === e.target.value);
-              if (selected) {
-                setCurrentUser(selected);
-              }
-            }}
-            className="text-xs font-bold bg-transparent text-slate-800 dark:text-zinc-200 border-0 focus:ring-0 cursor-pointer pr-1"
-          >
-            {accounts.map((acc) => (
-              <option key={acc.uid} value={acc.uid} className="bg-white dark:bg-zinc-900 text-slate-800 dark:text-zinc-200">
-                {acc.name} ({
-                  acc.role === 'superuser' ? `Superuser ${acc.assignedClass}` :
-                  acc.role === 'kepala_sekolah' ? 'Kepala Sekolah' :
-                  acc.role === 'operator' ? 'Operator TU' :
-                  acc.role === 'guru_kelas' ? `Wali ${acc.assignedClass}` :
-                  `Mapel ${acc.subject}${acc.assignedGradeLevel ? ` (${acc.assignedGradeLevel})` : ''}`
-                })
-              </option>
-            ))}
-          </select>
+          <span className="text-xs font-bold text-slate-800 dark:text-zinc-200">
+            {currentUser?.name || 'Pengguna'} ({
+              currentUser?.role === 'superuser' ? `Superuser ${currentUser.assignedClass}` :
+              currentUser?.role === 'kepala_sekolah' ? 'Kepala Sekolah' :
+              currentUser?.role === 'operator' ? 'Operator TU' :
+              currentUser?.role === 'guru_kelas' ? `Wali ${currentUser.assignedClass}` :
+              `Mapel ${currentUser?.subject || ''}${currentUser?.assignedGradeLevel ? ` (${currentUser.assignedGradeLevel})` : ''}`
+            })
+          </span>
         </div>
 
         {/* Sync Status Button with Queue Inspector Trigger */}

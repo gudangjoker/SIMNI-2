@@ -4,7 +4,7 @@ import { StudentSchema } from './student-schema';
 export const LPSTemplateAspectSchema = z.object({
   id: z.string().min(1).max(64),
   label: z.string().min(1).max(200),
-  criteria: z.array(z.string().max(500)).optional()
+  criteria: z.array(z.string().max(500)).max(20).optional()
 });
 
 export const LPSTemplateSectionSchema = z.object({
@@ -28,7 +28,9 @@ export const LPSReportSchema = z.object({
   hijriDate: z.string().max(50),
   templateSnapshot: LPSTemplateSchema,
   studentSnapshot: StudentSchema,
-  evaluations: z.record(z.string().max(64), z.union([z.string().max(500), z.number()])),
+  evaluations: z
+    .record(z.string().max(64), z.union([z.string().max(500), z.number()]))
+    .refine((obj) => Object.keys(obj).length <= 300, 'Evaluasi maksimal 300 entri'),
   notes: z.object({
     waliKelas: z.string().max(2000).optional(),
     guruPendamping: z.string().max(2000).optional(),

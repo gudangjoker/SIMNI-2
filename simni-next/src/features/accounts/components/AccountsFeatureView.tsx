@@ -1,29 +1,21 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Shell } from '@/components/layout/Shell';
 import { useAppStore } from '@/stores/app-store';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import {
   ShieldCheck,
-  UserCheck,
   KeyRound,
-  Check,
-  X,
-  ShieldAlert,
-  History,
   QrCode,
   Copy,
   ToggleLeft,
   ToggleRight,
   Palette,
   Calendar,
-  RotateCcw,
-  Sparkles,
-  Lock
+  RotateCcw
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { CABANG_SENI_OPTIONS } from '@/lib/constants/subjects';
@@ -68,6 +60,11 @@ export default function AccountsFeatureView() {
     setIsRegistrationOpen(next);
     if (typeof window !== 'undefined') {
       localStorage.setItem('simni_registration_open', String(next));
+      void fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'set_registration_status', open: next })
+      }).catch(() => {});
     }
     toast(
       next ? 'Portal pendaftaran guru sekarang DIBUKA.' : 'Portal pendaftaran guru sekarang DITUTUP secara manual.',

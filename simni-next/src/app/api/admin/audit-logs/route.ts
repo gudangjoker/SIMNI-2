@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const parsedLimit = parseInt(searchParams.get('limit') || '100', 10);
     const limit = Math.min(500, Math.max(1, Number.isFinite(parsedLimit) ? parsedLimit : 100));
-    const workspaceId = searchParams.get('workspaceId') || 'admin-kelas-3a';
+    const workspaceId = searchParams.get('workspaceId') || 'ws_admin';
 
     if (!isValidWorkspaceId(workspaceId)) {
       return apiError(`Parameter workspaceId '${workspaceId}' tidak valid atau tidak terdaftar.`, undefined, 400);

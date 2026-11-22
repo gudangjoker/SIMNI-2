@@ -6,8 +6,6 @@
 // Operasi privileged/destructive dialihkan ke backend server-authoritative.
 // ==========================================
 
-import { commitAdministrativeOperation, getGlobalRolloverOverview } from '../services/edge-service.js';
-
 import {
     ref,
     get,
@@ -29,6 +27,65 @@ import {
     database,
     auth
 } from './firebase-client.js';
+
+async function invokeAdminApi(path, body) {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Sesi autentikasi diperlukan untuk operasi cloud.');
+    const token = await user.getIdToken(false);
+    const response = await fetch(path, {
+        method: 'POST',
+        headers: {
+            authorization: `Bearer ${token}`,
+            'content-type': 'application/json'
+        },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+        credentials: 'same-origin'
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || data?.ok !== true) {
+        throw Object.assign(new Error(data?.message || `Server menolak operasi administratif (${response.status}).`), {
+            pending: data?.pending === true || response.status >= 500 || data?.ok !== false,
+            operationId: data?.operationId,
+            dataCommitted: data?.dataCommitted === true
+        });
+    }
+    return data;
+}
+
+async function commitAdministrativeOperation(payload) {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Sesi autentikasi diperlukan.');
+    const serialized = JSON.stringify(payload);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(serialized));
+    const fingerprint = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+    const storageKey = `simni-admin-operation:${uid}:${payload.action}:${payload.targetId || ''}`;
+    const pending = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    if (pending && pending.fingerprint !== fingerprint) {
+        try {
+            await invokeAdminApi('/api/admin/operations', { action: 'status', operationId: pending.operationId });
+            localStorage.removeItem(storageKey);
+        } catch (error) {
+            if (error.pending === false) localStorage.removeItem(storageKey);
+            throw error;
+        }
+        throw new Error('Operasi sebelumnya telah dikonfirmasi. Periksa data terbaru sebelum mengirim perubahan berbeda.');
+    }
+    const operationId = pending?.operationId || ('op_' + crypto.randomUUID().replaceAll('-', ''));
+    localStorage.setItem(storageKey, JSON.stringify({ operationId, fingerprint }));
+    try {
+        const result = await invokeAdminApi('/api/admin/operations', { ...payload, operationId });
+        localStorage.removeItem(storageKey);
+        return result;
+    } catch (error) {
+        if (error.pending === false) localStorage.removeItem(storageKey);
+        throw error;
+    }
+}
+
+async function getGlobalRolloverOverview() {
+    return invokeAdminApi('/api/admin/operations', { action: 'rollover_overview' });
+}
 
 import {
     getAccessContext,

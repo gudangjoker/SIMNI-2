@@ -42,12 +42,12 @@ android {
             if (System.getenv("KEYSTORE_PATH") && System.getenv("KEYSTORE_PASSWORD") && System.getenv("KEY_ALIAS") && System.getenv("KEY_PASSWORD")) {
                 signingConfig signingConfigs.release
             }
-            minifyEnabled false
+            minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
     lint {
-        checkReleaseBuilds false
+        checkReleaseBuilds true
         abortOnError false
     }
     applicationVariants.all { variant ->

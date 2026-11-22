@@ -59,11 +59,11 @@ SIMNI_GADM_INTEGRATION/
 ├── manifest.json                   # Web App Manifest PWA (ikon, display standalone, tema)
 ├── tailwind-offline.css            # Utilitas CSS Tailwind terkompilasi offline (tanpa CDN eksternal)
 │
-├── edge/                           # Cloudflare Worker Serverless Gateway
+├── src/app/api/                           # Cloudflare Worker Serverless Gateway
 │   ├── admin-operations.js         # Logika atomik mutasi administratif server & pemulihan receipt
 │   ├── README.md                   # Dokumentasi teknis service edge
 │   ├── worker.js                   # Entry point Cloudflare Worker (routing, auth JWT, CORS, Cloudinary)
-│   └── wrangler.jsonc              # Konfigurasi deployment Wrangler ke Cloudflare
+│   └── firebase.json              # Konfigurasi deployment Firebase Hosting & Database
 │
 ├── features/                       # Modul Fitur Aplikasi (Plug-and-Play Architecture)
 │   ├── archive/
@@ -145,7 +145,7 @@ SIMNI_GADM_INTEGRATION/
 │   │   ├── native-back-button.js   # Handler tombol fisik "Back" ponsel Android (mencegah close instan)
 │   │   └── permission-service.js   # Pengelola izin kamera, penyimpanan, dan notifikasi
 │   ├── services/
-│   │   └── edge-service.js         # Jembatan HTTP klien ke Worker simni-assets-gateway
+│   │   └── operations/route.ts         # Jembatan HTTP klien ke Worker simni-assets-gateway
 │   ├── ui/                         # Komponen Tampilan & Interaksi Pengguna
 │   │   ├── actions.js              # Aksi global (logout, switch year, clear cache, print)
 │   │   ├── date.js                 # Utilitas pemformatan penanggalan bahasa Indonesia (Hijriah/Masehi)
@@ -178,7 +178,7 @@ Berikut adalah dokumentasi analitis terhadap setiap berkas kode sumber yang meny
 ### 3.1 Berkas Akar & Konfigurasi Hosting (Root Files)
 1. **\`index.html\`**
    - **Fungsi:** Shell dokumen HTML tunggal (*Single Page Application*). Memuat tag meta viewport, konfigurasi PWA, CSP (Content Security Policy), kontainer navigasi atas (*top bar*), laci navigasi samping (*drawer navigation*), area penampung modul (\`#app-content\`), dan dialog modal global.
-   - **Logika:** Mengimpor pustaka vendor esensial (\`firebase-app.js\`, \`firebase-auth.js\`, \`firebase-database.js\`), disusul modul core \`runtime-config.js\`, \`state.js\`, \`shell.js\`, \`feature-loader.js\`, dan \`app.js\`. Memuat meta tag unik \`simni-edge-url\` yang mengarahkan klien ke Worker \`https://simni-assets-gateway.2ndgoal.workers.dev\`.
+   - **Logika:** Mengimpor pustaka vendor esensial (\`firebase-app.js\`, \`firebase-auth.js\`, \`firebase-database.js\`), disusul modul core \`runtime-config.js\`, \`state.js\`, \`shell.js\`, \`feature-loader.js\`, dan \`app.js\`. Memuat meta tag unik \`simni-api-url\` yang mengarahkan klien ke Worker \`/api\`.
 2. **\`manifest.json\`**
    - **Fungsi:** Metadata PWA standar W3C.
    - **Logika:** Menentukan nama aplikasi (\`SIMNI - Sistem Informasi Manajemen Nilai & Informasi\`), nama pendek (\`SIMNI\`), warna tema (\`#1e293b\`), warna latar (\`#0f172a\`), orientasi (\`any\`), mode tampilan (\`standalone\`), dan asosiasi ikon multi-resolusi (\`192x192\`, \`512x512\`, dan maskable).
@@ -192,7 +192,7 @@ Berikut adalah dokumentasi analitis terhadap setiap berkas kode sumber yang meny
    - **Fungsi:** Manifes dependensi Node.js proyek.
    - **Logika:** Menetapkan nama paket (\`simni-gadm-integration\`), versi aktif (\`4.7.2\`), skrip verifikasi (\`npm run verify\`), build (\`npm run build\`), test suite, dan dependensi perkakas pembantu.
 6. **\`firebase.json\`**
-   - **Fungsi:** Konfigurasi Firebase CLI untuk target \`admin-kelas-3a\`.
+   - **Fungsi:** Konfigurasi Firebase CLI untuk target \`simni-pro-app\`.
    - **Logika:** Memetakan aturan database ke \`firebase/database.rules.production.json\`, menetapkan direktori hosting ke \`public/\`, menyematkan hook pra-deploy \`node scripts/verify-hosting.mjs\`, dan menyematkan header keamanan HTTP ketat (CSP, X-Content-Type nosniff, Referrer-Policy strict-origin, COOP same-origin-allow-popups, dan Permissions-Policy).
 7. **\`capacitor.config.json\`**
    - **Fungsi:** Konfigurasi pembungkus Android native (Capacitor/Cordova).
@@ -302,7 +302,7 @@ Berikut adalah dokumentasi analitis terhadap setiap berkas kode sumber yang meny
     - **Logika:** Pada peramban web, membuat elemen anchor \`<a>\` sementara dengan \`URL.createObjectURL(blob)\` dan mengeksekusi \`click()\`. Pada native Android, menggunakan Capacitor Filesystem API untuk menyimpan berkas langsung ke folder \`Downloads\` perangkat.
 35. **\`js/platform/main.js\`**
     - **Fungsi:** Pengait modul platform ke siklus hidup global.
-36. **\`js/services/edge-service.js\`**
+36. **\`src/app/api/admin/operations/route.ts\`**
     - **Fungsi:** Klien jembatan komunikasi HTTP ke Cloudflare Worker Gateway.
     - **Logika:** Mengambil token autentikasi Firebase ID token aktif dari pengguna, menyematkannya pada header \`Authorization: Bearer <token>\`, dan mengirim permintaan mutasi administratif (\`/v1/admin/commit\`), pemeriksaan status (\`/v1/admin/status\`), atau rute Cloudinary. Mengimplementasikan mekanisme penanganan kegagalan jaringan dan pemulihan receipt (memenuhi S05).
 37. **\`js/utils/sanitize.js\`**
@@ -443,23 +443,23 @@ Berikut adalah dokumentasi analitis terhadap setiap berkas kode sumber yang meny
 
 ---
 
-### 3.8 Backend Cloudflare Worker & Operasi Administratif (\`edge/\`)
-73. **\`edge/worker.js\`**
+### 3.8 Backend Cloudflare Worker & Operasi Administratif (\`src/app/api/\`)
+73. **\`src/app/api/cloudinary/sign/route.ts\`**
     - **Fungsi:** Titik masuk tunggal (*Single Entry Point*) Cloudflare Worker \`simni-assets-gateway\`.
     - **Logika:** Mengamankan API backend:
-      - CORS Handler ketat: hanya mengizinkan origin resmi (\`https://admin-kelas-3a.web.app\`, \`https://admin-kelas-3a.firebaseapp.com\`, \`https://simni.my.id\`). Permintaan dari origin lain ditolak dengan status HTTP 400.
+      - CORS Handler ketat: hanya mengizinkan origin resmi (\`https://simni-pro-app.web.app\`, \`https://simni-pro-app.firebaseapp.com\`, \`https://simni.my.id\`). Permintaan dari origin lain ditolak dengan status HTTP 400.
       - Autentikasi: Memverifikasi Firebase ID Token JWT klien menggunakan Google Public Certs (\`securetoken@system.gserviceaccount.com\`).
       - Otorisasi: Memeriksa profil pengguna di RTDB via Service Account token. Hanya peran \`superuser\` dan \`vip\` yang memiliki akses.
       - Penandatanganan Cloudinary: Mengkalkulasi signature HMAC-SHA1 untuk upload/delete aset dengan pembatasan folder workspace dan tahun ajaran.
       - Routing administratif: Menyalurkan rute \`/v1/admin/commit\` dan \`/v1/admin/status\` ke \`admin-operations.js\`.
-74. **\`edge/admin-operations.js\`**
+74. **\`src/app/api/admin/operations/route.ts\`**
     - **Fungsi:** Mesin pemroses mutasi administratif server dengan jaminan integritas (memenuhi S05).
     - **Logika:** Menggunakan pola *Two-Phase Commit*:
       1. Fase 1: Memeriksa reservasi operation ID dan marker nonce yang dipasang klien di RTDB.
       2. Fase 2: Menjalankan pembaruan data pengguna menggunakan identitas ID Token pengguna (sehingga aturan database RTDB tetap memvalidasi schema).
       3. Fase 3: Menulis receipt server resmi berstatus \`committed\` dengan otoritas \`server-executed-rtdb-ack\` di bawah simpul \`auditLogs/{ws}/{opId}\` dan menghapus marker nonce sementara.
       4. Idempotensi: Jika request dikirim ulang dengan operation ID yang sama, mengembalikan receipt yang sudah ada (\`replayed: true\`) tanpa mengulang mutasi data.
-75. **\`edge/wrangler.jsonc\`**
+75. **\`simni-next/firebase.json\`**
     - **Fungsi:** Konfigurasi infrastruktur Cloudflare Worker.
     - **Logika:** Menentukan nama Worker (\`simni-assets-gateway\`), skrip utama (\`worker.js\`), tanggal kompatibilitas (\`2026-08-27\`), flag \`nodejs_compat\`, observabilitas log, dan variabel lingkungan publik (\`CLOUDINARY_CLOUD_NAME\`, \`FIREBASE_PROJECT_ID\`, \`FIREBASE_DATABASE_URL\`, dll.).
 
@@ -580,9 +580,9 @@ Jika seluruh sistem SIMNI mengalami bencana total (*total loss*):
    \`\`\`
    Output wajib menampilkan \`VERIFIED 4.7.2 844d010acb53f5d8d0f1eac9a1baf72b7bd78d4bec3614e47f6ff51242bd5261 (104 files; no rebuild)\`.
 5. **Deployment Cloud Terurut Sesuai Runbook 4.7.2:**
-   - Deploy Cloudflare Worker: \`node test-output/tahap7-tools/node_modules/wrangler/bin/wrangler.js deploy --config edge/wrangler.jsonc\`
-   - Deploy Rules RTDB: \`firebase deploy --only database --project admin-kelas-3a\`
-   - Deploy Hosting PWA: \`firebase deploy --only hosting --project admin-kelas-3a\`
+   - Deploy Cloudflare Worker: \`firebase deploy --config simni-next/firebase.json\`
+   - Deploy Rules RTDB: \`firebase deploy --only database --project simni-pro-app\`
+   - Deploy Hosting PWA: \`firebase deploy --only hosting --project simni-pro-app\`
 6. **Aplikasi siap beroperasi kembali 100% tanpa kehilangan fungsionalitas sedikit pun.**
 
 ---

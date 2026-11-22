@@ -1,5 +1,6 @@
 import 'server-only';
 import { getFirebaseAdmin } from '@/lib/firebase/admin';
+import { assertSafeRtdbPath } from '@/lib/firebase/paths';
 import { UserRole } from '@/types/auth';
 
 export type AuditAction =
@@ -23,6 +24,9 @@ export type AuditAction =
   | 'ATTENDANCE_UPDATE'
   | 'JOURNAL_UPDATE'
   | 'DOCUMENT_UPDATE'
+  | 'LPS_UPDATE'
+  | 'NOTE_UPDATE'
+  | 'SETTINGS_UPDATE'
   | 'BACKUP_RESTORE_COMMITTED';
 
 export interface AuditLogEntry {
@@ -49,15 +53,18 @@ export async function logAuditEvent(entry: Omit<AuditLogEntry, 'id' | 'timestamp
     const { adminDatabase } = getFirebaseAdmin();
     const timestamp = Date.now();
     const id = `aud_${timestamp}_${crypto.randomUUID().slice(0, 8)}`;
-    const workspaceId = entry.workspaceId || 'admin-kelas-3a';
+    const workspaceId = entry.workspaceId || 'ws_admin';
 
     const fullEntry: AuditLogEntry = {
       ...entry,
+      workspaceId,
       id,
       timestamp
     };
 
-    const ref = adminDatabase.ref(`auditLogs/${workspaceId}/${id}`);
+    const path = `auditLogs/${workspaceId}/${id}`;
+    assertSafeRtdbPath(path);
+    const ref = adminDatabase.ref(path);
     await ref.set(fullEntry);
   } catch (err) {
     console.warn('[AuditService] Failed to record audit log:', err);
@@ -65,12 +72,14 @@ export async function logAuditEvent(entry: Omit<AuditLogEntry, 'id' | 'timestamp
 }
 
 export async function getAuditLogs(
-  workspaceId = 'admin-kelas-3a',
+  workspaceId = 'ws_admin',
   limit = 100
 ): Promise<AuditLogEntry[]> {
   try {
     const { adminDatabase } = getFirebaseAdmin();
-    const ref = adminDatabase.ref(`auditLogs/${workspaceId}`);
+    const path = `auditLogs/${workspaceId}`;
+    assertSafeRtdbPath(path);
+    const ref = adminDatabase.ref(path);
     const snapshot = await ref.orderByChild('timestamp').limitToLast(limit).get();
     if (snapshot.exists()) {
       const data = snapshot.val();

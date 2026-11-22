@@ -12,7 +12,7 @@ env:
   - variable: NEXT_PUBLIC_MOCK_DATABASE
     value: "false"
   # Secrets harus diset menggunakan: npx firebase-tools apphosting:secrets:set <KEY>
-  # - variable: SESSION_SECRET
-  #   secret: SESSION_SECRET
-  # - variable: FIREBASE_SERVICE_ACCOUNT_KEY
-  #   secret: FIREBASE_SERVICE_ACCOUNT_KEY
+  - variable: SESSION_SECRET
+    secret: SESSION_SECRET
+  - variable: FIREBASE_SERVICE_ACCOUNT_KEY
+    secret: FIREBASE_SERVICE_ACCOUNT_KEY

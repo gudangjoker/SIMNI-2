@@ -51,8 +51,15 @@ export const VALID_WORKSPACE_IDS = new Set<string>([
   'ws_pjok_456',
   'ws_pai_123',
   'ws_pai_456',
-  'ws_admin',
-  'admin-kelas-3a'
+  'ws_komputer',
+  'ws_bahasa_inggris',
+  'ws_bahasa_arab',
+  'ws_bahasa_sunda',
+  'ws_seni_musik',
+  'ws_seni_rupa',
+  'ws_btq',
+  'ws_tahfidz',
+  'ws_admin'
 ]);
 
 export function isValidWorkspaceId(id: string): boolean {

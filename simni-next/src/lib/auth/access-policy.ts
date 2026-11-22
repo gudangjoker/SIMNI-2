@@ -163,6 +163,9 @@ export function canWriteClass(
   }
 
   if (session.role === 'guru_kelas') {
+    if (ctx?.category === 'documents') {
+      return false;
+    }
     return session.assignedClass === targetClassId;
   }
 

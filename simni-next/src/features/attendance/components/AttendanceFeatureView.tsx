@@ -6,10 +6,9 @@ import { useAppStore } from '@/stores/app-store';
 import { dbUpdate } from '@/lib/firebase/repository';
 import { AttendanceRecord } from '@/types/attendance';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
 import { getJakartaDateString } from '@/lib/utils/date';
-import { CalendarCheck, Save, CheckCircle2, UserCheck, BarChart3, AlertCircle, QrCode, ScanLine, X } from 'lucide-react';
+import { Save, CheckCircle2, UserCheck, BarChart3, ScanLine, X } from 'lucide-react';
 import { QRScanner } from '@/components/ui/QRScanner';
 import { playSuccessBeep } from '@/lib/utils/audio';
 

@@ -11,7 +11,7 @@ export const UserRoleSchema = z.enum(['superuser', 'kepala_sekolah', 'operator',
 export const SpecialistGradeLevelSchema = z.enum(['1-3', '4-6', 'all']);
 
 export const SpecialistSubjectSchema = z.enum([
-  'PJOK', 'PAI', 'Bahasa Inggris', 'Bahasa Arab', 'Komputer', 'Bahasa Sunda', 'Seni Musik', 'Seni Rupa'
+  'PJOK', 'PAI', 'Bahasa Inggris', 'Bahasa Arab', 'Komputer', 'Bahasa Sunda', 'Seni Musik', 'Seni Rupa', 'BTQ', 'Tahfidz'
 ]);
 
 export const AcademicYearParamSchema = z

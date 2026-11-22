@@ -11,7 +11,7 @@ public class SimniFirebaseMessagingService extends FirebaseMessagingService {
     @Override
     public void onNewToken(@NonNull String token) {
         super.onNewToken(token);
-        Log.d(TAG, "Refreshed FCM Token: " + token);
+        Log.d(TAG, "Refreshed FCM Token received");
     }
 
     @Override

@@ -221,9 +221,6 @@ const PRECACHE_PATHS =
         './js/platform/permission-service.js',
 
 
-        './js/services/edge-service.js',
-
-
         /*
          * UTILITIES
          */
@@ -311,6 +308,8 @@ const PRECACHE_PATHS =
 
         './features/journal/journal.html',
         './features/journal/journal.js',
+        './features/btq/btq.html',
+        './features/btq/btq.js',
 
 
         /*
@@ -342,6 +341,7 @@ const PRECACHE_PATHS =
          */
 
         './features/archive/archive.js',
+        './features/archive/granted-archives.js',
         './features/reset/reset.js',
 
 

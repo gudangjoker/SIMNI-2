@@ -16,30 +16,6 @@ if (manifestSource.version !== packageJson.version || lockVersion !== packageJso
     throw new Error('Version authority source tidak konsisten. Build dibatalkan sebelum public diubah.');
 }
 
-const PRODUCTION_DEFAULTS = Object.freeze({
-    SIMNI_EDGE_URL: 'https://simni-assets-gateway.2ndgoal.workers.dev',
-});
-
-function requiredDeploymentValue(name) {
-    const value = String(process.env[name] || PRODUCTION_DEFAULTS[name] || '').trim();
-    if (!value) throw new Error(`Deployment variable ${name} wajib tersedia.`);
-    return value;
-}
-
-function validateEdgeUrl(value) {
-    let url;
-    try {
-        url = new URL(value);
-    } catch (_) {
-        throw new Error('SIMNI_EDGE_URL tidak valid.');
-    }
-    if (url.protocol !== 'https:' || !url.hostname.endsWith('.workers.dev')) {
-        throw new Error('SIMNI_EDGE_URL wajib berupa endpoint HTTPS workers.dev Free Tier.');
-    }
-    return url.href.replace(/\/$/, '');
-}
-
-
 const sourceEntries = Object.freeze([
     'index.html',
     'register.html',
@@ -184,50 +160,94 @@ async function assertNoUnexpectedHostingFiles() {
     }
 }
 
+const stagedTemplates = new Map();
+for (const filename of templateAssets) {
+    let buffer = null;
+    for (const candidate of [
+        path.join(root, filename),
+        path.join(root, 'templates', filename),
+        path.join(out, 'templates', filename)
+    ]) {
+        try {
+            buffer = await readFile(candidate);
+            break;
+        } catch {}
+    }
+    if (!buffer) throw new Error(`Build input template tidak ditemukan: ${filename}`);
+    stagedTemplates.set(filename, buffer);
+}
+
+const stagedVendors = new Map();
+const stagedVendorDirs = new Map();
+for (const vendor of vendors) {
+    for (const [sourceRelative, targetRelative] of vendor.copies) {
+        let buffer = null;
+        let dirEntries = null;
+        for (const candidate of [
+            path.join(root, sourceRelative),
+            path.join(root, targetRelative),
+            path.join(out, targetRelative),
+            path.join(root, 'android', 'app', 'src', 'main', 'assets', 'public', targetRelative)
+        ]) {
+            try {
+                const info = await stat(candidate);
+                if (info.isDirectory()) {
+                    const filesInDir = new Map();
+                    for (const entry of await readdir(candidate, { withFileTypes: true })) {
+                        if (entry.isFile()) {
+                            filesInDir.set(entry.name, await readFile(path.join(candidate, entry.name)));
+                        }
+                    }
+                    dirEntries = filesInDir;
+                    break;
+                } else if (info.isFile()) {
+                    buffer = await readFile(candidate);
+                    break;
+                }
+            } catch {}
+        }
+        if (dirEntries) {
+            stagedVendorDirs.set(targetRelative, dirEntries);
+            continue;
+        }
+        if (!buffer) throw new Error(`Build input vendor tidak ditemukan: ${sourceRelative}`);
+        if (targetRelative === 'vendor/firebase/firebase-auth.js' || targetRelative === 'vendor/firebase/firebase-database.js') {
+            const content = buffer.toString('utf8');
+            const localized = content.replaceAll(
+                'https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js',
+                './firebase-app.js'
+            );
+            if (!localized.includes('./firebase-app.js')) {
+                throw new Error(`Firebase module tidak memiliki app import yang dapat dilokalkan: ${sourceRelative}`);
+            }
+            buffer = Buffer.from(localized, 'utf8');
+        }
+        stagedVendors.set(targetRelative, buffer);
+    }
+}
+
 await resetOutputDirectory();
 
 for (const item of sourceEntries) {
     await copyIntoPublic(item);
 }
 
-for (const filename of templateAssets) {
-    await copyIntoPublic(filename, `templates/${filename}`);
+await mkdir(path.join(out, 'templates'), { recursive: true });
+for (const [filename, buffer] of stagedTemplates.entries()) {
+    await writeFile(path.join(out, 'templates', filename), buffer);
 }
 
-for (const vendor of vendors) {
-    for (const [sourceRelative, targetRelative] of vendor.copies) {
-        if (targetRelative === 'vendor/firebase/firebase-auth.js' || targetRelative === 'vendor/firebase/firebase-database.js') {
-            await ensureExists(sourceRelative);
-            const source = path.join(root, sourceRelative);
-            const target = path.join(out, targetRelative);
-            await mkdir(path.dirname(target), { recursive: true });
-            const content = await readFile(source, 'utf8');
-            const localized = content.replaceAll(
-                'https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js',
-                './firebase-app.js'
-            );
-            if (localized === content) {
-                throw new Error(`Firebase module tidak memiliki app import yang dapat dilokalkan: ${sourceRelative}`);
-            }
-            await writeFile(target, localized, 'utf8');
-        } else {
-            await copyIntoPublic(sourceRelative, targetRelative);
-        }
-    }
+for (const [targetRelative, buffer] of stagedVendors.entries()) {
+    const target = path.join(out, targetRelative);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, buffer);
 }
 
-const edgeUrl = validateEdgeUrl(requiredDeploymentValue('SIMNI_EDGE_URL'));
-const deploymentMetadata = `  <meta name="simni-edge-url" content="${edgeUrl}">`;
-
-for (const htmlFile of ['index.html', 'register.html']) {
-    const builtHtmlPath = path.join(out, htmlFile);
-    const builtHtml = await readFile(builtHtmlPath, 'utf8');
-    if (builtHtml.includes('</head>') && !builtHtml.includes('simni-edge-url')) {
-        await writeFile(
-            builtHtmlPath,
-            builtHtml.replace('</head>', `${deploymentMetadata}\n</head>`),
-            'utf8'
-        );
+for (const [targetRelative, filesInDir] of stagedVendorDirs.entries()) {
+    const targetDir = path.join(out, targetRelative);
+    await mkdir(targetDir, { recursive: true });
+    for (const [name, buf] of filesInDir.entries()) {
+        await writeFile(path.join(targetDir, name), buf);
     }
 }
 
@@ -249,7 +269,6 @@ console.log('');
 console.log('SIMNI HOSTING BUILD PASS');
 console.log(`Version : ${packageJson.version}`);
 console.log(`Output  : ${out}`);
-console.log(`Asset API: ${edgeUrl}`);
 console.log('');
 console.log('Vendor:');
 for (const vendor of vendors) console.log(`- ${vendor.name}`);

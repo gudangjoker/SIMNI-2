@@ -10,11 +10,10 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { 
-  Settings, School, User, Database, HardDrive, Download, Save, 
+  School, User, Database, HardDrive, Download, Save, 
   Info, Upload, FileSpreadsheet, FileText, Printer, CheckCircle2, 
-  AlertTriangle, ShieldAlert, Sparkles, RefreshCw, ShieldCheck, Crown, LogOut
+  AlertTriangle, ShieldAlert, RefreshCw, ShieldCheck, Crown
 } from 'lucide-react';
-import { secureLogout } from '@/lib/auth/secure-logout';
 import { APP_BUILD_INFO } from '@/lib/constants/version';
 import {
   generateMasterExcelWorkbook,
@@ -23,6 +22,7 @@ import {
   ReportExportData
 } from '@/lib/export/annual-report-exporter';
 import { sanitizeFilename } from '@/lib/utils/sanitize';
+import { openSIMNIDatabase, STORES } from '@/lib/cache/idb';
 import {
   exportClassBackupJson,
   parseAndValidateClassBackup,
@@ -85,7 +85,6 @@ export default function SettingsFeatureView() {
 
   // Local Class Restore State
   const [isClassRestoreModalOpen, setIsClassRestoreModalOpen] = useState(false);
-  const [classRestoreFile, setClassRestoreFile] = useState<File | null>(null);
   const [parsedClassBackup, setParsedClassBackup] = useState<ClassBackupPayload | null>(null);
   const [classRestoreError, setClassRestoreError] = useState<string | null>(null);
   const [classRestoreMode, setClassRestoreMode] = useState<'overwrite' | 'merge'>('overwrite');
@@ -93,7 +92,6 @@ export default function SettingsFeatureView() {
 
   // Master Restore State (Superuser)
   const [isMasterRestoreModalOpen, setIsMasterRestoreModalOpen] = useState(false);
-  const [masterRestoreFile, setMasterRestoreFile] = useState<File | null>(null);
   const [parsedMasterBackup, setParsedMasterBackup] = useState<MasterBackupPayload | null>(null);
   const [masterRestoreError, setMasterRestoreError] = useState<string | null>(null);
   const [masterSecurityInput, setMasterSecurityInput] = useState('');
@@ -217,7 +215,8 @@ export default function SettingsFeatureView() {
     const htmlContent = generatePrintableHtmlReport(data);
     const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
     toast('Laporan cetak / PDF terbuka di tab baru. Silakan tekan Cetak.', 'info');
   };
 
@@ -233,7 +232,6 @@ export default function SettingsFeatureView() {
   const handleSelectClassBackupFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setClassRestoreFile(file);
     setClassRestoreError(null);
 
     const reader = new FileReader();
@@ -250,17 +248,16 @@ export default function SettingsFeatureView() {
     reader.readAsText(file);
   };
 
-  const handleExecuteClassRestore = () => {
+  const handleExecuteClassRestore = async () => {
     if (!parsedClassBackup) return;
     setIsProcessingClassRestore(true);
     try {
-      restoreClassBackupToSystem(parsedClassBackup, classRestoreMode);
+      await restoreClassBackupToSystem(parsedClassBackup, classRestoreMode);
       toast(`Data cadangan Kelas ${parsedClassBackup.classId} berhasil dipulihkan ke sistem!`, 'success');
       setIsClassRestoreModalOpen(false);
       setParsedClassBackup(null);
-      setClassRestoreFile(null);
     } catch (err) {
-      toast('Terjadi kesalahan saat memulihkan data.', 'error');
+      toast(err instanceof Error ? err.message : 'Terjadi kesalahan saat memulihkan data.', 'error');
     } finally {
       setIsProcessingClassRestore(false);
     }
@@ -278,7 +275,6 @@ export default function SettingsFeatureView() {
   const handleSelectMasterBackupFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setMasterRestoreFile(file);
     setMasterRestoreError(null);
 
     const reader = new FileReader();
@@ -308,9 +304,8 @@ export default function SettingsFeatureView() {
       toast('Master Database seluruh sekolah berhasil dipulihkan secara menyeluruh!', 'success');
       setIsMasterRestoreModalOpen(false);
       setParsedMasterBackup(null);
-      setMasterRestoreFile(null);
       setMasterSecurityInput('');
-    } catch (err) {
+    } catch {
       toast('Terjadi kesalahan saat memulihkan Master Database.', 'error');
     } finally {
       setIsProcessingMasterRestore(false);
@@ -482,7 +477,6 @@ export default function SettingsFeatureView() {
                   variant="primary" 
                   size="sm" 
                   onClick={() => {
-                    setClassRestoreFile(null);
                     setParsedClassBackup(null);
                     setClassRestoreError(null);
                     setIsClassRestoreModalOpen(true);
@@ -635,7 +629,6 @@ export default function SettingsFeatureView() {
                     variant="danger"
                     size="sm"
                     onClick={() => {
-                      setMasterRestoreFile(null);
                       setParsedMasterBackup(null);
                       setMasterRestoreError(null);
                       setMasterSecurityInput('');
@@ -663,7 +656,25 @@ export default function SettingsFeatureView() {
                   variant="secondary"
                   size="sm"
                   onClick={() => {
-                    if (typeof window !== 'undefined') window.location.reload();
+                    void (async () => {
+                      if (typeof window === 'undefined') return;
+                      try {
+                        if ('caches' in window) {
+                          const keys = await caches.keys();
+                          await Promise.all(keys.map((k) => caches.delete(k)));
+                        }
+                      } catch {
+                        // ignore cache error
+                      }
+                      try {
+                        const db = await openSIMNIDatabase();
+                        const tx = db.transaction([STORES.SNAPSHOTS], 'readwrite');
+                        tx.objectStore(STORES.SNAPSHOTS).clear();
+                      } catch {
+                        // ignore IndexedDB error
+                      }
+                      window.location.reload();
+                    })();
                   }}
                   className="text-xs"
                 >

@@ -5,10 +5,36 @@
 // Signature, policy, ownership, dan cleanup ditentukan server.
 // ==========================================
 
-import {
-    createCloudinaryUploadSignature,
-    cleanupCloudinaryUpload
-} from '../services/edge-service.js';
+import { auth } from './firebase-client.js';
+
+async function invokeCloudinaryApi(path, body) {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Sesi autentikasi diperlukan untuk operasi cloud.');
+    const token = await user.getIdToken(false);
+    const response = await fetch(path, {
+        method: 'POST',
+        headers: {
+            authorization: `Bearer ${token}`,
+            'content-type': 'application/json'
+        },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+        credentials: 'same-origin'
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || data?.ok === false) {
+        throw new Error(data?.message || data?.error || `Layanan tanda tangan Cloudinary menolak operasi (${response.status}).`);
+    }
+    return data?.data || data;
+}
+
+async function createCloudinaryUploadSignature(payload) {
+    return invokeCloudinaryApi('/api/cloudinary/sign', payload);
+}
+
+async function cleanupCloudinaryUpload(payload) {
+    return invokeCloudinaryApi('/api/cloudinary/delete', payload);
+}
 
 const PURPOSE = Object.freeze({
     LOGO: 'logo',

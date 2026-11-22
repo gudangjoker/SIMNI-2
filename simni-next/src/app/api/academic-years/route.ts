@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
           } else {
             const yearsList = await getAcademicYearsDAL();
             const activeYear = yearsList.find((y) => y.status === 'active');
-            if (activeYear?.id) targetYear = activeYear.id;
+            targetYear = activeYear ? activeYear.name.replace(/\//g, '-') : '2024-2025';
           }
           const currentStudents = await getStudentsDAL(auth.session.assignedClass, targetYear);
           if (!currentStudents[studentNisn]) {
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
         actorName: auth.session?.name || 'Superuser',
         actorRole: 'superuser',
         action: 'ACADEMIC_YEAR_TRANSITION',
-        workspaceId: 'admin-kelas-3a',
+        workspaceId: 'ws_admin',
         targetEntity: 'academicYear',
         targetId: parsed.data.id,
         status: 'success',

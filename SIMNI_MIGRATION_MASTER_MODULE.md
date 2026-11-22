@@ -29,7 +29,7 @@ Aplikasi SIMNI saat ini beroperasi menggunakan tumpukan teknologi:
   - `superuser`: Akses menyeluruh + kelola akun + manajemen arsip/dokumen + reset tahunan (`ws_superuser`, email kanonikal: `unggaran.sditbm@gmail.com`).
   - `vip`: Akses terbatas mapel PJOK (`ws_pjok`, email: `anur.auliya01@gmail.com`).
   - `teacher`: Akses ber-scope kelas masing-masing (1A–6B).
-- **Backend Servis**: Cloudflare Workers (`edge/worker.js`, `edge/admin-operations.js`) untuk transaksi dua fase (Two-Phase Commit Protocol) dan tanda tangan aset Cloudinary.
+- **Backend Servis**: Cloudflare Workers (`src/app/api/cloudinary/sign/route.ts`, `src/app/api/admin/operations/route.ts`) untuk transaksi dua fase (Two-Phase Commit Protocol) dan tanda tangan aset Cloudinary.
 - **PWA & Mobile**: Custom Service Worker (`sw.js`, 1.140 baris) dengan precache 65+ aset dan wrapper Android via Capacitor 8.5.1.
 
 ---
@@ -87,7 +87,7 @@ Untuk memastikan developer maupun AI tidak kehilangan fungsi historis ketika men
 23. **`js/platform/haptics-service.js` (73 baris, 2.4 KB)**: Umpan balik getar haptic Android.
 24. **`js/platform/native-back-button.js` (111 baris, 3.9 KB)**: Penanganan tombol kembali Android fisik.
 25. **`js/platform/bootstrap.js` (24 baris, 632 B)**: Entry module bootstrap aplikasi.
-26. **`js/services/edge-service.js` (82 baris, 3.7 KB)**: HTTP client ke Cloudflare Workers.
+26. **`src/app/api/admin/operations/route.ts` (82 baris, 3.7 KB)**: HTTP client ke Cloudflare Workers.
 27. **`js/ui/navigation.js` (363 baris, 15 KB)**: Routing SPA lama (`switchView`, `openModal`, `closeModal`).
 28. **`js/ui/feedback.js` (313 baris, 15.2 KB)**: Toast alert dan loading bar indicator.
 29. **`js/ui/actions.js` (298 baris, 10.2 KB)**: Event delegation atribut `data-simni-action`.
@@ -116,7 +116,7 @@ Untuk memastikan developer maupun AI tidak kehilangan fungsi historis ketika men
 
 ### 2.3 Kelompok Infrastruktur, Edge & Rules
 - **`sw.js` (1.140 baris)**: Service Worker dengan strategi precache atomik 65+ berkas dan isolasi cache per versi.
-- **`edge/worker.js` & `edge/admin-operations.js` (459 baris)**: Cloudflare Worker penengah Google OAuth Service Account, JWT verification, dan Two-Phase Administrative Commit.
+- **`src/app/api/cloudinary/sign/route.ts` & `src/app/api/admin/operations/route.ts` (459 baris)**: Cloudflare Worker penengah Google OAuth Service Account, JWT verification, dan Two-Phase Administrative Commit.
 - **`firebase/database.rules.production.json` (299 baris, 153 KB)**: Aturan keamanan database berlapis 7 asersi skema multi-role.
 
 ---
@@ -176,7 +176,7 @@ Target arsitektur 10+ tahun dirancang dengan fondasi:
 | 15| `js/database/sync.js` | `src/hooks/useFirebaseSync.ts` | Hook sinkronisasi realtime dengan cleanup otomatis saat unmount. |
 | 16| `js/database/local-cache.js` | `src/lib/cache/offline-cache.ts` | Enkapsulasi IndexedDB dengan verifikasi SHA-256 Web Crypto. |
 | 17| `js/database/cloudinary-client.js` | `src/app/api/cloudinary/sign/route.ts` | Signing upload Cloudinary dilakukan 100% di server side. |
-| 18| `edge/worker.js` & `admin-operations.js` | `src/app/api/admin/operations/route.ts` | Transaksi Two-Phase Commit dipindahkan ke serverless API Route. |
+| 18| `src/app/api/cloudinary/sign/route.ts` & `admin-operations.js` | `src/app/api/admin/operations/route.ts` | Transaksi Two-Phase Commit dipindahkan ke serverless API Route. |
 | 19| `features/dashboard/*` | `src/app/(auth)/dashboard/page.tsx` | Dashboard KPI & Radar membaca langsung dari Zustand selector. |
 | 20| `features/students/*` | `src/app/(auth)/students/page.tsx` | Master Siswa, batch action floating bar, & card grid responsif. |
 | 21| `features/attendance/*` | `src/app/(auth)/attendance/page.tsx` | Presensi grid, scanner kamera, dan rekap semester. |

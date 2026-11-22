@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
 import { DesktopHeader } from './DesktopHeader';
 import { MobileHeader } from './MobileHeader';
 import { MobileBottomNav } from './MobileBottomNav';
@@ -15,6 +16,8 @@ import { secureLogout } from '@/lib/auth/secure-logout';
 import { LogOut, AlertTriangle } from 'lucide-react';
 
 export const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const router = useRouter();
+  const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [unsyncedCount, setUnsyncedCount] = useState(0);
@@ -61,6 +64,7 @@ export const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => 
           const sessionData = (await res.json().catch(() => null)) as { success?: boolean; data?: typeof currentUser } | null;
           if (!cancelled && sessionData?.success && sessionData.data) {
             useAppStore.getState().setCurrentUser(sessionData.data);
+            await mutationQueue.onUserLogin(sessionData.data.uid);
           }
           const counts = await mutationQueue.getCounts();
           if (counts.authRequired > 0 || counts.pending > 0) {
@@ -86,8 +90,20 @@ export const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => 
               const refreshData = await refreshRes.json();
               if (refreshData?.data) {
                 useAppStore.getState().setCurrentUser(refreshData.data);
+                await mutationQueue.onUserLogin(refreshData.data.uid);
               }
               await mutationQueue.retryAll();
+              return;
+            }
+          } else {
+            const currentPath = pathname || window.location.pathname;
+            if (currentPath !== '/login' && currentPath !== '/register') {
+              try {
+                localStorage.removeItem('simni_current_user');
+              } catch {
+                // ignore
+              }
+              router.replace('/login');
             }
           }
         }
@@ -100,7 +116,7 @@ export const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [pathname, router]);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-black text-slate-900 dark:text-zinc-100 flex flex-col font-sans" suppressHydrationWarning>

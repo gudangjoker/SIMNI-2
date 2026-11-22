@@ -15,6 +15,10 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScanSuccess, fps = 10, q
   const [isScanning, setIsScanning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const onScanSuccessRef = useRef(onScanSuccess);
+  useEffect(() => {
+    onScanSuccessRef.current = onScanSuccess;
+  }, [onScanSuccess]);
   const elementId = 'simni-qr-reader-viewport';
 
   const startScanner = async () => {
@@ -27,7 +31,7 @@ export const QRScanner: React.FC<QRScannerProps> = ({ onScanSuccess, fps = 10, q
         { facingMode: 'environment' },
         { fps, qrbox },
         (decodedText) => {
-          onScanSuccess(decodedText);
+          onScanSuccessRef.current(decodedText);
         },
         () => {
           // ignore frame errors (frame doesn't contain QR)

@@ -1,18 +1,18 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Shell } from '@/components/layout/Shell';
 import { useAppStore } from '@/stores/app-store';
+import { mutationQueue } from '@/lib/sync/mutation-queue';
+import { ClassId } from '@/types/auth';
 import { 
-  Sparkles, Download, Save, BookOpen, Users, Search, 
-  Layers, Award
+  Download, Save, BookOpen, Users, Search
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { BTQRecord } from '@/types/btq';
 import { exportBTQToExcel } from '@/lib/excel/btq-excel';
-import { ClassId } from '@/types/auth';
 
 const PERIOD_OPTIONS = [
   'PERTENGAHAN SEMESTER 1',
@@ -30,6 +30,7 @@ const DEFAULT_DESCRIPTIONS = {
 
 export default function BtqFeatureView() {
   const { toast } = useToast();
+  const currentUser = useAppStore((state) => state.currentUser);
   const academicYear = useAppStore((state) => state.academicYear);
   const studentsMap = useAppStore((state) => state.students);
 
@@ -40,7 +41,7 @@ export default function BtqFeatureView() {
 
   // Kelompok BTQ Filter (Siswa dipanggil berdasarkan Kelompok BTQ)
   const [selectedKelompok, setSelectedKelompok] = useState<string>('all');
-  const [filterKelas, setFilterKelas] = useState<string>('all');
+  const [filterKelas] = useState<string>('all');
 
   // Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -148,6 +149,29 @@ export default function BtqFeatureView() {
   const handleSave = () => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(records));
+      const todayIso = new Date().toISOString().slice(0, 10);
+      for (const rec of Object.values(records)) {
+        const student = studentsMap[rec.nisn];
+        const kelas = student?.Kelas || (rec.kelas as ClassId);
+        if (!/^\d{10}$/.test(rec.nisn) || !kelas || (kelas as string) === '-') continue;
+        const notePayload = {
+          Tanggal: todayIso,
+          NISN: rec.nisn,
+          'Nama Lengkap': (rec.nama || student?.['Nama Lengkap'] || 'Siswa').slice(0, 200),
+          Catatan: `[BTQ ${periode}] Hanca: ${rec.hancaTerakhir || '-'} | Nilai: ${rec.nilai || 'B'} | Pengajar: ${namaPengajar || '-'} | ${rec.gambaranKemampuan || '-'}`.slice(0, 5000),
+          Kelas: kelas
+        };
+        void mutationQueue.enqueue(
+          '/api/notes',
+          'POST',
+          {
+            action: 'save_note',
+            note: notePayload,
+            academicYear
+          },
+          currentUser?.uid
+        );
+      }
       setIsSaved(true);
       toast(`Data Laporan BTQ untuk ${selectedKelompok} berhasil disimpan.`, 'success');
     } catch {

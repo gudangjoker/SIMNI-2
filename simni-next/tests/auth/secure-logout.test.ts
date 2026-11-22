@@ -150,4 +150,45 @@ describe('Auth Layer: Secure Logout (secure-logout.ts)', () => {
 
     expect(window.location.href).toBe('/login');
   });
+
+  it('4. Membersihkan seluruh kunci dinamik SIMNI_MOCK_ dan firebase: kecuali simni_theme', async () => {
+    vi.mocked(mutationQueue.getCounts).mockResolvedValue({
+      total: 0,
+      pending: 0,
+      authRequired: 0,
+      failed: 0,
+      conflict: 0,
+    });
+
+    Object.assign(window.localStorage, {
+      'SIMNI_MOCK_workspaces/ws_kelas3a': '{}',
+      'firebase:authUser:default': '{}',
+      simni_theme: 'dark',
+    });
+
+    await secureLogout();
+
+    expect(window.localStorage.removeItem).toHaveBeenCalledWith('SIMNI_MOCK_workspaces/ws_kelas3a');
+    expect(window.localStorage.removeItem).toHaveBeenCalledWith('firebase:authUser:default');
+    expect(window.localStorage.removeItem).not.toHaveBeenCalledWith('simni_theme');
+  });
+
+  it('5. Menghapus database IndexedDB lokal SIMNIDraftsDB saat logout', async () => {
+    vi.mocked(mutationQueue.getCounts).mockResolvedValue({
+      total: 0,
+      pending: 0,
+      authRequired: 0,
+      failed: 0,
+      conflict: 0,
+    });
+
+    const deleteDatabaseSpy = vi.fn();
+    (global as unknown as { indexedDB: { deleteDatabase: typeof deleteDatabaseSpy } }).indexedDB = {
+      deleteDatabase: deleteDatabaseSpy,
+    };
+
+    await secureLogout();
+
+    expect(deleteDatabaseSpy).toHaveBeenCalledWith('SIMNIDraftsDB');
+  });
 });

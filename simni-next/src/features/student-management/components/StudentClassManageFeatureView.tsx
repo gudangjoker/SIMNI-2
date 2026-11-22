@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Shell } from '@/components/layout/Shell';
 import { useAppStore } from '@/stores/app-store';
 import { Button } from '@/components/ui/Button';
@@ -10,24 +9,12 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import {
-  Users,
   Send,
-  CheckCircle,
-  AlertCircle,
   Clock,
-  ArrowRight,
   ArrowLeft,
-  Layers,
   Sparkles,
-  UserCheck,
-  ChevronRight,
-  ShieldCheck,
-  Calendar,
-  Plus,
   GraduationCap,
-  UserMinus,
-  Trash2,
-  Award
+  UserMinus
 } from 'lucide-react';
 import { ClassId } from '@/types/auth';
 import { Student, StudentPromotionItem, StudentPromotionProposal } from '@/types/student';
@@ -51,7 +38,6 @@ function getDefaultTargetClass(currentClass: ClassId): { parallelSame: ClassId; 
 
 export default function StudentClassManageFeatureView() {
   const { toast } = useToast();
-  const router = useRouter();
 
   const activeKelas = useAppStore((state) => state.activeKelas);
   const academicYear = useAppStore((state) => state.academicYear);
@@ -85,7 +71,7 @@ export default function StudentClassManageFeatureView() {
   }, [studentsMap, activeKelas]);
 
   const isGradeSix = useMemo(() => activeKelas.startsWith('6'), [activeKelas]);
-  const [isGraduationMode, setIsGraduationMode] = useState(activeKelas.startsWith('6'));
+  const [isGraduationMode] = useState(activeKelas.startsWith('6'));
 
   const mutateOutStudent = useAppStore((state) => state.mutateOutStudent);
   const setCollection = useAppStore((state) => state.setCollection);
@@ -118,6 +104,12 @@ export default function StudentClassManageFeatureView() {
     setIsProcessingMutation(true);
 
     try {
+      const res = await dbRemove(`Siswa/${targetMutationStudent.NISN}`, targetMutationStudent.Kelas, academicYear);
+      if (!res.success) {
+        toast(res.error || 'Gagal menghapus data siswa.', 'error');
+        return;
+      }
+
       mutateOutStudent(
         targetMutationStudent.NISN,
         finalReason,
@@ -125,8 +117,6 @@ export default function StudentClassManageFeatureView() {
         currentUser?.name || 'Wali Kelas',
         mutationType === 'hapus_permanen'
       );
-
-      await dbRemove(`Siswa/${targetMutationStudent.NISN}`, targetMutationStudent.Kelas, academicYear);
 
       const next = { ...studentsMap };
       delete next[targetMutationStudent.NISN];
@@ -140,7 +130,7 @@ export default function StudentClassManageFeatureView() {
       );
 
       setIsMutationModalOpen(false);
-    } catch (err) {
+    } catch {
       toast('Terjadi kesalahan saat memproses mutasi siswa.', 'error');
     } finally {
       setIsProcessingMutation(false);

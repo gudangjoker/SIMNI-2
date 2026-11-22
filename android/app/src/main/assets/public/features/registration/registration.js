@@ -35,7 +35,7 @@ function operationId(uid){
 async function loadSlots(){
     try{const result=await getRegistrationSlots();const select=$('registration-slot');select.replaceChildren(new Option('Pilih kelas',''));for(const slot of result.slots){const option=new Option(`Kelas ${slot.classId}${slot.available?'':' · terisi'}`,slot.slotId);option.disabled=!slot.available;select.append(option);}if(linkSlot)select.value=linkSlot;
         if(!result.enabled)message('Pendaftaran umum ditutup. Undangan penggantian yang masih berlaku dapat dilanjutkan.');
-    }catch(e){message(e.message, 'error');}
+    }catch(e){message(escapeHtml(e.message), 'error');}
 }
 async function inspect(){
     const user=auth.currentUser;if(!user)return;
@@ -46,8 +46,8 @@ async function inspect(){
     const result=await getRegistrationStatus();currentStatus=result.status;
     const pending=['pending_approval','active','disabled','deleting'].includes(result.status);
     $('registration-form').classList.toggle('hidden',pending);
-    if(result.status==='active' && result.profile?.classId)message(`<strong>Akun Disetujui!</strong> Akses aktif untuk Kelas ${result.profile.classId}. Buka SIMNI melalui tautan di bawah.`, 'success');
-    else if(result.status==='pending_approval')message(`Permohonan Kelas ${result.request?.classId||''} sedang menunggu persetujuan superuser.`, 'pending');
+    if(result.status==='active' && result.profile?.classId)message(`<strong>Akun Disetujui!</strong> Akses aktif untuk Kelas ${escapeHtml(result.profile.classId)}. Buka SIMNI melalui tautan di bawah.`, 'success');
+    else if(result.status==='pending_approval')message(`Permohonan Kelas ${escapeHtml(result.request?.classId||'')} sedang menunggu persetujuan superuser.`, 'pending');
     else if(result.status==='disabled'||result.status==='deleting')message('Akses akun dihentikan. Hubungi superuser.', 'error');
     else if(result.status==='rejected'){
         const reason = result.request?.reason ? `<div class="mt-2 p-2 bg-red-100 dark:bg-red-900/50 rounded-lg text-xs"><strong>Alasan penolakan:</strong> ${escapeHtml(result.request.reason)}</div>` : '';
@@ -60,7 +60,7 @@ async function resend(){
     if(Date.now()-lastEmail<60000)throw new Error('Tunggu satu menit sebelum mengirim ulang.');
     await sendEmailVerification(auth.currentUser);lastEmail=Date.now();message('Email verifikasi dikirim. Periksa kotak masuk dan spam.');
 }
-async function run(fn){if(busy)return;setBusy(true);try{await fn();}catch(e){message(e.code==='auth/email-already-in-use'?'Email sudah memiliki akun. Gunakan Masuk & Lanjutkan di bawah.':e.message);}finally{setBusy(false);}}
+async function run(fn){if(busy)return;setBusy(true);try{await fn();}catch(e){message(escapeHtml(e.code==='auth/email-already-in-use'?'Email sudah memiliki akun. Gunakan Masuk & Lanjutkan di bawah.':e.message));}finally{setBusy(false);}}
 $('registration-form').addEventListener('submit',e=>{e.preventDefault();run(async()=>{
     await authPersistenceReady;const body=payload(),mail=$('registration-email').value.trim().toLowerCase();
     await validateRegistrationInvite({...body,email:mail});

@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Shell } from '@/components/layout/Shell';
 import { useAppStore } from '@/stores/app-store';
 import { dbSet, dbUpdate, dbRemove } from '@/lib/firebase/repository';
 import { LearningObjective, Grade } from '@/types/grade';
-import { ClassId } from '@/types/auth';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -17,19 +16,16 @@ import {
   BookOpen,
   Save,
   FileSpreadsheet,
-  User,
   FileDown,
   Upload,
   Download,
   CheckCircle,
   AlertTriangle,
-  Layers,
   Printer
 } from 'lucide-react';
 import {
   getSubjectsForClass,
-  BAB_OPTIONS,
-  SPECIALIST_MAPEL_LIST
+  BAB_OPTIONS
 } from '@/lib/constants/subjects';
 import {
   generateTPTemplate,
@@ -92,7 +88,7 @@ export default function GradesFeatureView() {
   const [tpBab, setTpBab] = useState(BAB_OPTIONS[0]);
   const [tpSemester, setTpSemester] = useState<'1' | '2'>('1');
   const [tpDeskripsi, setTpDeskripsi] = useState('');
-  const [isSubmittingTP, setIsSubmittingTP] = useState(false);
+  const [isSubmittingTP] = useState(false);
 
   // Excel TP Template & Import State
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
@@ -748,16 +744,16 @@ export default function GradesFeatureView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
-                  {classStudents.map((s, idx) => (
-                    <tr key={s.NISN} className="hover:bg-slate-50/50 dark:hover:bg-zinc-800/30">
-                      <td className="px-3 py-2 text-center text-slate-400 font-mono border-r border-slate-200 dark:border-zinc-800">{idx + 1}</td>
-                      <td className="px-3 py-2 font-mono text-slate-500 border-r border-slate-200 dark:border-zinc-800">{s.NISN}</td>
+                  {gradeBookA4Data.map((row) => (
+                    <tr key={row.nisn} className="hover:bg-slate-50/50 dark:hover:bg-zinc-800/30">
+                      <td className="px-3 py-2 text-center text-slate-400 font-mono border-r border-slate-200 dark:border-zinc-800">{row.no}</td>
+                      <td className="px-3 py-2 font-mono text-slate-500 border-r border-slate-200 dark:border-zinc-800">{row.nisn}</td>
                       <td className="px-3 py-2 font-semibold text-slate-800 dark:text-zinc-200 border-r border-slate-200 dark:border-zinc-800 sticky left-0 bg-white dark:bg-zinc-900 z-10 shadow-xs">
-                        {s['Nama Lengkap']}
+                        {row.nama}
                       </td>
                       {availableMapels.map((m) => (
                         <td key={m} className="px-2 py-2 text-center font-bold font-mono text-indigo-600 dark:text-indigo-400 border-r border-slate-200 dark:border-zinc-800">
-                          -
+                          {row.scores?.[m] ?? '-'}
                         </td>
                       ))}
                     </tr>

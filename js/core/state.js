@@ -219,6 +219,10 @@ window.SIMNIFormDrafts = (() => {
         });
     }
 
+    function escapeHTML(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
     function updateVisualStatus(element, status, customText) {
         if (!element || typeof document === 'undefined') return;
         let indicator = element.querySelector?.('[data-simni-draft-status]') ||
@@ -248,11 +252,11 @@ window.SIMNIFormDrafts = (() => {
         if (status === 'saved-device') {
             indicator.classList.remove('hidden', 'text-emerald-600', 'dark:text-emerald-400', 'bg-emerald-50', 'dark:bg-emerald-950/30', 'border-emerald-200', 'dark:border-emerald-800');
             indicator.classList.add('flex', 'items-center', 'gap-1.5', 'text-amber-600', 'dark:text-amber-400', 'bg-amber-50', 'dark:bg-amber-950/30', 'border', 'border-amber-200', 'dark:border-amber-800');
-            indicator.innerHTML = `<i class="fas fa-save" aria-hidden="true"></i> <span>${customText || 'Draf tersimpan di perangkat — belum terkirim'}</span>`;
+            indicator.innerHTML = `<i class="fas fa-save" aria-hidden="true"></i> <span>${escapeHTML(customText || 'Draf tersimpan di perangkat — belum terkirim')}</span>`;
         } else if (status === 'saved-db') {
             indicator.classList.remove('hidden', 'text-amber-600', 'dark:text-amber-400', 'bg-amber-50', 'dark:bg-amber-950/30', 'border-amber-200', 'dark:border-amber-800');
             indicator.classList.add('flex', 'items-center', 'gap-1.5', 'text-emerald-600', 'dark:text-emerald-400', 'bg-emerald-50', 'dark:bg-emerald-950/30', 'border', 'border-emerald-200', 'dark:border-emerald-800');
-            indicator.innerHTML = `<i class="fas fa-check-circle" aria-hidden="true"></i> <span>${customText || 'Tersimpan di database'}</span>`;
+            indicator.innerHTML = `<i class="fas fa-check-circle" aria-hidden="true"></i> <span>${escapeHTML(customText || 'Tersimpan di database')}</span>`;
             setTimeout(() => {
                 if (indicator.textContent.includes('Tersimpan di database')) {
                     indicator.classList.add('invisible');

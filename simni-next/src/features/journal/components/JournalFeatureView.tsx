@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Shell } from '@/components/layout/Shell';
 import { useAppStore } from '@/stores/app-store';
 import { dbSet, dbRemove } from '@/lib/firebase/repository';
@@ -11,7 +11,6 @@ import { getJakartaDateString } from '@/lib/utils/date';
 import { getSubjectsForClass } from '@/lib/constants/subjects';
 import {
   BookOpen,
-  Plus,
   Trash2,
   CalendarDays,
   Download,
@@ -189,7 +188,7 @@ export default function JournalFeatureView() {
   };
 
   // Cancel Editing
-  const handleCancelEdit = (h: string) => {
+  const handleCancelEdit = () => {
     setEditingJam(null);
   };
 
@@ -604,7 +603,7 @@ export default function JournalFeatureView() {
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => handleCancelEdit(h)}
+                                  onClick={() => handleCancelEdit()}
                                   className="text-xs h-8"
                                 >
                                   <X className="w-3.5 h-3.5 mr-1" /> Batal Edit

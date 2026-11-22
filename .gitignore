@@ -19,3 +19,4 @@ simni-next_backup*/
 *.jks
 *firebase-adminsdk*.json
 service-account*.json
+SNAPSHOT_CODEBASE.md

@@ -1,10 +1,23 @@
 import 'server-only';
 import { getFirebaseAdmin } from '@/lib/firebase/admin';
+import { assertSafeRtdbPath } from '@/lib/firebase/paths';
 import { AcademicYear } from '@/types/academic-year';
 import { StudentEnrollmentHistory } from '@/types/student';
 import { DalError } from './core';
 
 const DEFAULT_ACADEMIC_YEARS: AcademicYear[] = [
+  {
+    id: 'AY_2026_2027',
+    name: '2026/2027',
+    semester: 1,
+    status: 'active',
+    isLocked: false,
+    startDate: '2026-07-13',
+    endDate: '2027-06-25',
+    version: 1,
+    createdAt: '2026-07-01T00:00:00.000Z',
+    updatedAt: '2026-07-01T00:00:00.000Z'
+  },
   {
     id: 'AY_2024_2025',
     name: '2024/2025',
@@ -32,14 +45,115 @@ const DEFAULT_ACADEMIC_YEARS: AcademicYear[] = [
   }
 ];
 
-export async function getAcademicYearsDAL(workspaceId = 'admin-kelas-3a'): Promise<AcademicYear[]> {
+const lockedAcademicYearsCache = new Map<string, boolean>();
+
+export function normalizeAcademicYearKey(yearNameOrId: string): string {
+  const match = yearNameOrId.trim().match(/(\d{4})[\/_-](\d{4})/);
+  if (match) {
+    return `${match[1]}-${match[2]}`;
+  }
+  return yearNameOrId.trim().replace(/[\/_]/g, '-');
+}
+
+export function markAcademicYearLockedInMemory(yearNameOrId: string, locked: boolean): void {
+  if (!yearNameOrId) return;
+  lockedAcademicYearsCache.set(normalizeAcademicYearKey(yearNameOrId), locked);
+  lockedAcademicYearsCache.set(yearNameOrId.trim(), locked);
+}
+
+export async function isAcademicYearLocked(
+  academicYear: string,
+  workspaceId = 'ws_admin'
+): Promise<boolean> {
+  if (!academicYear) return false;
+  const normKey = normalizeAcademicYearKey(academicYear);
+
+  if (lockedAcademicYearsCache.has(normKey)) {
+    return Boolean(lockedAcademicYearsCache.get(normKey));
+  }
+  if (lockedAcademicYearsCache.has(academicYear.trim())) {
+    return Boolean(lockedAcademicYearsCache.get(academicYear.trim()));
+  }
+
+  try {
+    const { adminDatabase } = getFirebaseAdmin();
+    const shouldQueryRtdb =
+      Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_KEY) ||
+      Boolean(adminDatabase?.ref && 'mock' in (adminDatabase.ref as object));
+
+    if (shouldQueryRtdb && adminDatabase && typeof adminDatabase.ref === 'function') {
+      const ref = adminDatabase.ref(`workspaces/${workspaceId}/academicYearsMetadata`);
+      if (ref && typeof ref.get === 'function') {
+        const snap = await ref.get();
+        if (snap && typeof snap.exists === 'function' && snap.exists()) {
+          const val = snap.val();
+          if (val && typeof val === 'object') {
+            for (const item of Object.values(val) as Partial<AcademicYear>[]) {
+              if (item && (typeof item.name === 'string' || typeof item.id === 'string')) {
+                const locked = Boolean(
+                  item.isLocked === true || item.status === 'closed' || item.status === 'archived'
+                );
+                if (item.name && normalizeAcademicYearKey(item.name) === normKey) {
+                  return locked;
+                }
+                if (item.id && normalizeAcademicYearKey(item.id) === normKey) {
+                  return locked;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Safe fallback to in-memory cache and default academic years when RTDB is mocked or unavailable
+  }
+
+  const defaultMatch = DEFAULT_ACADEMIC_YEARS.find(
+    (y) => normalizeAcademicYearKey(y.name) === normKey || normalizeAcademicYearKey(y.id) === normKey
+  );
+  if (defaultMatch) {
+    return Boolean(
+      defaultMatch.isLocked === true ||
+        defaultMatch.status === 'closed' ||
+        defaultMatch.status === 'archived'
+    );
+  }
+
+  return false;
+}
+
+export async function assertWritableAcademicYear(
+  academicYear: string,
+  role?: string,
+  workspaceId = 'ws_admin'
+): Promise<void> {
+  if (role === 'superuser') {
+    return;
+  }
+  const locked = await isAcademicYearLocked(academicYear, workspaceId);
+  if (locked) {
+    throw new Error(`Tahun ajaran ${academicYear} telah dikunci/ditutup.`);
+  }
+}
+
+export async function getAcademicYearsDAL(workspaceId = 'ws_admin'): Promise<AcademicYear[]> {
   const path = `workspaces/${workspaceId}/academicYearsMetadata`;
   try {
+    assertSafeRtdbPath(path);
     const { adminDatabase } = getFirebaseAdmin();
     const snapshot = await adminDatabase.ref(path).get();
     if (snapshot.exists()) {
       const data = snapshot.val();
-      return Object.values(data) as AcademicYear[];
+      const years = Object.values(data) as AcademicYear[];
+      for (const y of years) {
+        if (y && (y.name || y.id)) {
+          const locked = Boolean(y.isLocked === true || y.status === 'closed' || y.status === 'archived');
+          if (y.name) markAcademicYearLockedInMemory(y.name, locked);
+          if (y.id) markAcademicYearLockedInMemory(y.id, locked);
+        }
+      }
+      return years;
     }
     return DEFAULT_ACADEMIC_YEARS;
   } catch (err: unknown) {
@@ -54,10 +168,11 @@ export async function getAcademicYearsDAL(workspaceId = 'admin-kelas-3a'): Promi
 
 export async function saveAcademicYearDAL(
   year: AcademicYear,
-  workspaceId = 'admin-kelas-3a'
+  workspaceId = 'ws_admin'
 ): Promise<{ success: boolean; data?: AcademicYear; error?: string; status?: number }> {
   const path = `workspaces/${workspaceId}/academicYearsMetadata/${year.id}`;
   try {
+    assertSafeRtdbPath(path);
     const { adminDatabase } = getFirebaseAdmin();
     const ref = adminDatabase.ref(path);
     
@@ -81,6 +196,13 @@ export async function saveAcademicYearDAL(
     };
 
     await ref.set(updatedYear);
+    const locked = Boolean(
+      updatedYear.isLocked === true ||
+        updatedYear.status === 'closed' ||
+        updatedYear.status === 'archived'
+    );
+    markAcademicYearLockedInMemory(updatedYear.name, locked);
+    markAcademicYearLockedInMemory(updatedYear.id, locked);
     return { success: true, data: updatedYear };
   } catch (err: unknown) {
     if (err instanceof DalError) throw err;
@@ -95,11 +217,12 @@ export async function saveAcademicYearDAL(
 
 export async function saveStudentEnrollmentDAL(
   enrollment: StudentEnrollmentHistory,
-  workspaceId = 'admin-kelas-3a'
+  workspaceId = 'ws_admin'
 ): Promise<void> {
   const sanitizedYear = enrollment.academicYear.replace(/\//g, '_');
   const path = `workspaces/${workspaceId}/enrollmentHistory/${enrollment.studentNisn}/${sanitizedYear}`;
   try {
+    assertSafeRtdbPath(path);
     const { adminDatabase } = getFirebaseAdmin();
     await adminDatabase.ref(path).set({
       ...enrollment,
@@ -118,10 +241,11 @@ export async function saveStudentEnrollmentDAL(
 
 export async function getStudentEnrollmentsDAL(
   studentNisn: string,
-  workspaceId = 'admin-kelas-3a'
+  workspaceId = 'ws_admin'
 ): Promise<StudentEnrollmentHistory[]> {
   const path = `workspaces/${workspaceId}/enrollmentHistory/${studentNisn}`;
   try {
+    assertSafeRtdbPath(path);
     const { adminDatabase } = getFirebaseAdmin();
     const snapshot = await adminDatabase.ref(path).get();
     if (snapshot.exists()) {

@@ -1,13 +1,11 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { ref, onValue, Unsubscribe, get } from 'firebase/database';
 import { getFirebaseClient } from '@/lib/firebase/client';
 import { resolveDatabasePath } from '@/lib/firebase/paths';
 import { useAppStore, AppState } from '@/stores/app-store';
 import { useSyncStore } from '@/stores/sync-store';
-import { Student } from '@/types/student';
-import { LearningObjective } from '@/types/grade';
 import { loadOfflineSnapshot, saveOfflineSnapshot } from '@/lib/cache/offline-cache';
 
 
@@ -100,11 +98,12 @@ export function useFirebaseSync() {
   const setLastSyncedAt = useSyncStore((state) => state.setLastSyncedAt);
   const setErrorMessage = useSyncStore((state) => state.setErrorMessage);
 
-  const isMountedRef = useRef(true);
   const userRole = currentUser?.role;
 
   useEffect(() => {
-    isMountedRef.current = true;
+    let cancelled = false;
+    const loadedNodes = new Set<string>();
+    const liveLoadedNodes = new Set<string>();
 
     // Filter nodes based on role permissions to prevent PERMISSION_DENIED on restricted nodes (e.g., Catatan, LPS)
     const allowedNodes = NODES.filter(({ key }) => {
@@ -129,7 +128,7 @@ export function useFirebaseSync() {
       const cacheKey = `${academicYear}_${activeKelas}_${logical}`;
       try {
         const cachedData = await loadOfflineSnapshot<Record<string, unknown>>(cacheKey);
-        if (cachedData && isMountedRef.current) {
+        if (cachedData && !cancelled && !liveLoadedNodes.has(key)) {
           applyCollectionData(setCollection, key, cachedData);
         }
       } catch (cacheErr) {
@@ -143,6 +142,7 @@ export function useFirebaseSync() {
     // 2. Connection Monitor
     const connectedRef = ref(database, '.info/connected');
     const unsubConn = onValue(connectedRef, (snap) => {
+      if (cancelled) return;
       const connected = !!snap.val();
       setIsConnected(connected);
       if (!connected) setHealth('degraded');
@@ -150,7 +150,6 @@ export function useFirebaseSync() {
     unsubs.push(unsubConn);
 
     setHealth('loading');
-    let loadedCount = 0;
 
     // 3. TARGETED / STALE-WHILE-REVALIDATE LISTENING (Preserves Free Tier Quota)
     allowedNodes.forEach(({ key, logical, isHeavyOrInfrequent }) => {
@@ -163,17 +162,19 @@ export function useFirebaseSync() {
           // to eliminate multi-megabyte listener push loops on every keystroke
           get(nodeRef)
             .then((snapshot) => {
-              if (!isMountedRef.current) return;
+              if (cancelled) return;
+              liveLoadedNodes.add(key);
               const data = snapshot.val() || {};
               applyCollectionData(setCollection, key, data);
               const cacheKey = `${academicYear}_${activeKelas}_${logical}`;
               void saveOfflineSnapshot(cacheKey, data);
 
-              loadedCount++;
+              loadedNodes.add(key);
               setLastSyncedAt(new Date().toISOString());
-              if (loadedCount >= allowedNodes.length) setHealth('ready');
+              if (loadedNodes.size >= allowedNodes.length) setHealth('ready');
             })
             .catch((err: unknown) => {
+              if (cancelled) return;
               console.warn(`[Sync] One-time fetch fallback on [${key}]:`, err);
               const errMsg = err instanceof Error ? err.message : String(err);
               if (
@@ -189,7 +190,8 @@ export function useFirebaseSync() {
           const unsub = onValue(
             nodeRef,
             (snapshot) => {
-              if (!isMountedRef.current) return;
+              if (cancelled) return;
+              liveLoadedNodes.add(key);
               const data = snapshot.val() || {};
               applyCollectionData(setCollection, key, data);
 
@@ -197,11 +199,12 @@ export function useFirebaseSync() {
               const cacheKey = `${academicYear}_${activeKelas}_${logical}`;
               void saveOfflineSnapshot(cacheKey, data);
 
-              loadedCount++;
+              loadedNodes.add(key);
               setLastSyncedAt(new Date().toISOString());
-              if (loadedCount >= allowedNodes.length) setHealth('ready');
+              if (loadedNodes.size >= allowedNodes.length) setHealth('ready');
             },
             (error) => {
+              if (cancelled) return;
               console.warn(`[Sync] Listener error on [${key}]:`, error);
               const errMsg = error?.message || '';
               if (
@@ -239,7 +242,7 @@ export function useFirebaseSync() {
 
       void (async () => {
         const accountsData = await fetchAdminCollection<AppState['accounts']>('/api/accounts');
-        if (isMountedRef.current && Array.isArray(accountsData) && accountsData.length > 0) {
+        if (!cancelled && Array.isArray(accountsData) && accountsData.length > 0) {
           useAppStore.getState().setAccounts(accountsData);
         }
 
@@ -248,17 +251,17 @@ export function useFirebaseSync() {
             fetchAdminCollection<AppState['proposals']>('/api/students/promotions?type=proposals'),
             fetchAdminCollection<AppState['mutations']>('/api/students/promotions?type=mutations')
           ]);
-          if (isMountedRef.current && Array.isArray(proposalsData)) {
+          if (!cancelled && Array.isArray(proposalsData)) {
             useAppStore.setState({ proposals: proposalsData });
           }
-          if (isMountedRef.current && Array.isArray(mutationsData)) {
+          if (!cancelled && Array.isArray(mutationsData)) {
             useAppStore.setState({ mutations: mutationsData });
           }
         }
 
         if (userRole === 'superuser' || userRole === 'kepala_sekolah' || userRole === 'operator') {
           const alumniData = await fetchAdminCollection<AppState['alumni']>('/api/students/promotions?type=alumni');
-          if (isMountedRef.current && Array.isArray(alumniData)) {
+          if (!cancelled && Array.isArray(alumniData)) {
             useAppStore.setState({ alumni: alumniData });
           }
         }
@@ -268,7 +271,7 @@ export function useFirebaseSync() {
     }
 
     return () => {
-      isMountedRef.current = false;
+      cancelled = true;
       unsubs.forEach((u) => u());
     };
   }, [activeKelas, academicYear, userRole, setCollection, setHealth, setIsConnected, setLastSyncedAt, setErrorMessage]);

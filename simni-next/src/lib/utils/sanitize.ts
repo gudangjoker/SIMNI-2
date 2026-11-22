@@ -44,7 +44,7 @@ export function escapeCsvCell(value: unknown): string {
   str = str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 
   // Prefix formula triggers with single quote ' if not a pure number
-  if (!isPureNumber && /^[=+\-@\t\r]/.test(str)) {
+  if (!isPureNumber && (/^[=+\-@\t\r]/.test(str) || /^[=+\-@\t\r]/.test(str.trimStart()))) {
     str = `'${str}`;
   }
 
@@ -52,6 +52,27 @@ export function escapeCsvCell(value: unknown): string {
   const escaped = str.replace(/"/g, '""');
   return `"${escaped}"`;
 }
+
+/**
+ * Sanitizes cell values written to ExcelJS worksheets to prevent Spreadsheet Formula Injection.
+ * If a string value starts with a formula trigger (=, +, -, @, \t, \r), even after leading whitespace/newlines,
+ * prefixes it with a single quote ('), while leaving numbers, booleans, and safe strings untouched.
+ */
+export function sanitizeSpreadsheetCell<T>(val: T): T {
+  if (typeof val !== 'string') return val;
+  const trimmed = val.trim();
+  const isPureNumber = /^-?\d+(\.\d+)?$/.test(trimmed);
+  if (
+    !isPureNumber &&
+    trimmed !== '-' &&
+    (/^[=+\-@\t\r]/.test(val) || /^[=+\-@\t\r]/.test(val.trimStart()))
+  ) {
+    return `'${val}` as unknown as T;
+  }
+  return val;
+}
+
+export const sanitizeExcelValue = sanitizeSpreadsheetCell;
 
 /**
  * Sanitizes download filenames to prevent path traversal and header corruption.

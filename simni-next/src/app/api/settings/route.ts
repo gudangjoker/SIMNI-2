@@ -10,6 +10,9 @@ import { UserSession } from '@/types/auth';
 import { withIdempotency } from '@/lib/security/idempotency';
 import { canReadClass, canWriteClass } from '@/lib/auth/access-policy';
 import { checkContentLength, MAX_BATCH_GRADES_BYTES } from '@/lib/security/request-size';
+import { logAuditEvent } from '@/lib/audit/audit-service';
+import { getOrGenerateCorrelationId } from '@/lib/security/correlation';
+import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -86,6 +89,16 @@ export async function POST(request: NextRequest) {
           return apiError('Akses ditolak: Anda tidak berwenang memulihkan cadangan kelas ini.', undefined, 403);
         }
 
+        if (
+          auth.session?.role === 'guru_kelas' &&
+          data.dokumen &&
+          typeof data.dokumen === 'object' &&
+          !Array.isArray(data.dokumen) &&
+          Object.keys(data.dokumen as Record<string, unknown>).length > 0
+        ) {
+          return apiError('Akses ditolak: Guru kelas tidak berwenang memulihkan koleksi dokumen.', undefined, 403);
+        }
+
         const SAFE_COLLECTION_KEY = /^[a-zA-Z0-9_-]{1,120}$/;
         const validateCollectionObject = (obj: unknown, label: string): Record<string, unknown> | null => {
           if (obj === undefined || obj === null) return null;
@@ -93,9 +106,29 @@ export async function POST(request: NextRequest) {
             throw new Error(`INVALID_BACKUP_PAYLOAD: Koleksi '${label}' harus berupa objek.`);
           }
           const rec = obj as Record<string, unknown>;
-          for (const key of Object.keys(rec)) {
+          const entries = Object.entries(rec);
+          if (entries.length > 2000) {
+            throw new Error(`INVALID_BACKUP_PAYLOAD: Koleksi '${label}' melebihi batas maksimal 2000 entri.`);
+          }
+          for (const [key, item] of entries) {
             if (!SAFE_COLLECTION_KEY.test(key)) {
               throw new Error(`INVALID_BACKUP_PAYLOAD: Key tidak valid pada koleksi '${label}'.`);
+            }
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+              throw new Error(`INVALID_BACKUP_PAYLOAD: Item '${key}' pada koleksi '${label}' harus berupa objek.`);
+            }
+            const itemRec = item as Record<string, unknown>;
+            if (itemRec.Kelas !== undefined && (typeof itemRec.Kelas !== 'string' || itemRec.Kelas !== classId)) {
+              throw new Error(`INVALID_BACKUP_PAYLOAD: Field Kelas pada koleksi '${label}' tidak cocok dengan kelas target ('${classId}').`);
+            }
+            if (typeof itemRec.foto === 'string' && itemRec.foto.trim() !== '' && !/^https:\/\//i.test(itemRec.foto.trim())) {
+              throw new Error(`INVALID_BACKUP_PAYLOAD: URL foto pada koleksi '${label}' wajib menggunakan HTTPS.`);
+            }
+            if (typeof itemRec.url_file === 'string' && !/^https:\/\//i.test(itemRec.url_file.trim())) {
+              throw new Error(`INVALID_BACKUP_PAYLOAD: URL dokumen pada koleksi '${label}' wajib menggunakan HTTPS.`);
+            }
+            if (/javascript:/i.test(JSON.stringify(itemRec))) {
+              throw new Error(`INVALID_BACKUP_PAYLOAD: Skema URL berbahaya terdeteksi pada koleksi '${label}'.`);
             }
           }
           return rec;
@@ -125,14 +158,14 @@ export async function POST(request: NextRequest) {
 
         if (mode === 'overwrite') {
           await Promise.all([
-            dalSet('Siswa', studentsObj || {}, classId, academicYear),
-            dalSet('Presensi', presensiObj || {}, classId, academicYear),
-            dalSet('Mapel_TP', mapelTPObj || {}, classId, academicYear),
-            dalSet('Nilai_TP', nilaiTPObj || {}, classId, academicYear),
-            dalSet('Jurnal', jurnalObj || {}, classId, academicYear),
-            dalSet('Catatan', catatanObj || {}, classId, academicYear),
-            dokumenObj ? dalSet('Dokumen', dokumenObj, classId, academicYear) : Promise.resolve(true),
-            jadwalObj ? dalSet('Jadwal', jadwalObj, classId, academicYear) : Promise.resolve(true)
+            studentsObj !== null ? dalSet('Siswa', studentsObj, classId, academicYear) : Promise.resolve(true),
+            presensiObj !== null ? dalSet('Presensi', presensiObj, classId, academicYear) : Promise.resolve(true),
+            mapelTPObj !== null ? dalSet('Mapel_TP', mapelTPObj, classId, academicYear) : Promise.resolve(true),
+            nilaiTPObj !== null ? dalSet('Nilai_TP', nilaiTPObj, classId, academicYear) : Promise.resolve(true),
+            jurnalObj !== null ? dalSet('Jurnal', jurnalObj, classId, academicYear) : Promise.resolve(true),
+            catatanObj !== null ? dalSet('Catatan', catatanObj, classId, academicYear) : Promise.resolve(true),
+            dokumenObj !== null ? dalSet('Dokumen', dokumenObj, classId, academicYear) : Promise.resolve(true),
+            jadwalObj !== null ? dalSet('Jadwal', jadwalObj, classId, academicYear) : Promise.resolve(true)
           ]);
         } else {
           const logicalUpdates: Record<string, unknown> = {};
@@ -164,6 +197,19 @@ export async function POST(request: NextRequest) {
           }
         }
 
+        await logAuditEvent({
+          requestId: getOrGenerateCorrelationId(request),
+          actorUid: auth.session?.uid || 'unknown',
+          actorName: auth.session?.name || 'Unknown',
+          actorRole: auth.session?.role || 'guru_kelas',
+          action: 'BACKUP_RESTORE_COMMITTED',
+          workspaceId: workspaceIdForClass(classId),
+          targetEntity: 'class_backup',
+          targetId: `${classId}_${academicYear}`,
+          status: 'success',
+          details: { classId, academicYear, mode }
+        });
+
         return apiSuccess({ restored: true, classId, academicYear });
       }
 
@@ -184,7 +230,13 @@ export async function POST(request: NextRequest) {
 
       await saveSchoolSettingsDAL(parsed.data.settings, parsed.data.classId, parsed.data.academicYear);
 
-      if (process.env.NODE_ENV !== 'test' && parsed.data.settings.wali_kelas?.trim() && auth.session) {
+      if (
+        process.env.NODE_ENV !== 'test' &&
+        parsed.data.settings.wali_kelas?.trim() &&
+        auth.session &&
+        auth.session.role === 'guru_kelas' &&
+        auth.session.assignedClass === parsed.data.classId
+      ) {
         try {
           const session = auth.session;
           const newName = parsed.data.settings.wali_kelas.trim();
@@ -216,6 +268,18 @@ export async function POST(request: NextRequest) {
           console.warn('[Settings API] Gagal menyinkronkan nama profil guru ke akun:', syncNameErr);
         }
       }
+
+      await logAuditEvent({
+        requestId: getOrGenerateCorrelationId(request),
+        actorUid: auth.session?.uid || 'unknown',
+        actorName: auth.session?.name || 'Unknown',
+        actorRole: auth.session?.role || 'guru_kelas',
+        action: 'SETTINGS_UPDATE',
+        workspaceId: workspaceIdForClass(parsed.data.classId),
+        targetEntity: 'school_settings',
+        targetId: `${parsed.data.classId}_${parsed.data.academicYear}`,
+        status: 'success'
+      });
 
       return apiSuccess(toSafeSchoolSettingsDTO(parsed.data.settings));
     } catch (err: unknown) {

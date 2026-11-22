@@ -53,9 +53,30 @@ export async function secureLogout(options?: { skipConfirm?: boolean }): Promise
   try {
     // 1. Clear IndexedDB cached snapshots (DILARANG menghapus STORES.MUTATIONS)
     try {
+      if (typeof indexedDB !== 'undefined' && typeof indexedDB.deleteDatabase === 'function') {
+        indexedDB.deleteDatabase('SIMNIDraftsDB');
+      }
       const db = await openSIMNIDatabase();
       const tx = db.transaction([STORES.SNAPSHOTS], 'readwrite');
       tx.objectStore(STORES.SNAPSHOTS).clear();
+      if ('oncomplete' in tx) {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 100);
+          (timer as unknown as { unref?: () => void })?.unref?.();
+          tx.oncomplete = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          tx.onerror = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          tx.onabort = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+      }
     } catch (e) {
       console.warn('[Secure Logout] IndexedDB cleanup warning:', e);
     }
@@ -70,13 +91,30 @@ export async function secureLogout(options?: { skipConfirm?: boolean }): Promise
       }
     }
 
-    // 3. Clear ALL sensitive local & session storage (including cached directories/PII)
+    // 3. Clear ALL sensitive local & session storage (including cached directories/PII & mock snapshots)
     localStorage.removeItem('simni_current_user');
     localStorage.removeItem('simni_academic_year');
     localStorage.removeItem('simni_accounts');
     localStorage.removeItem('simni_student_proposals');
     localStorage.removeItem('simni_alumni_records');
     localStorage.removeItem('simni_mutation_records');
+    try {
+      const extraKeys = new Set<string>(Object.keys(localStorage));
+      if (typeof localStorage.length === 'number' && typeof localStorage.key === 'function') {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k) extraKeys.add(k);
+        }
+      }
+      for (const key of extraKeys) {
+        if (key === 'simni_theme' || key === 'theme') continue;
+        if (key.startsWith('simni_') || key.startsWith('SIMNI_') || key.startsWith('firebase:')) {
+          localStorage.removeItem(key);
+        }
+      }
+    } catch (e) {
+      console.warn('[Secure Logout] Extra localStorage cleanup warning:', e);
+    }
     sessionStorage.clear();
 
     // 4. Sign out Firebase Auth client persistence to prevent silent auto re-login on shared devices

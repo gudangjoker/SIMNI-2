@@ -102,7 +102,7 @@ const backendReadme = `# SIMNI Backend & Cloud Infrastructure Architecture
 Direktori ini berisi seluruh source code backend serverless, Cloudflare Workers, aturan keamanan database Firebase, skrip otomatisasi, serta test suite.
 
 ## Struktur Direktori:
-- \`edge/\` : Cloudflare Workers Serverless API (\`worker.js\`, \`admin-operations.js\`, \`wrangler.jsonc\`).
+- \`src/app/api/\` : Cloudflare Workers Serverless API (\`worker.js\`, \`admin-operations.js\`, \`firebase.json\`).
 - \`firebase/\` : Firebase Realtime Database Security Rules (\`database.rules.production.json\`, \`database.rules.multirole-maintenance.json\`).
 - \`firestore/\` : Firestore rules & config.
 - \`firebase.json\` & \`.firebaserc\` : Konfigurasi deployment hosting, rules, dan emulator Firebase.

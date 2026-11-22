@@ -7,8 +7,8 @@ import { z } from 'zod';
 export const dynamic = 'force-dynamic';
 
 const ExcelExportPayloadSchema = z.object({
-  title: z.string().optional().default('Laporan_SIMNI'),
-  sheets: z.array(z.record(z.string(), z.unknown())).optional().default([])
+  title: z.string().max(120).optional().default('Laporan_SIMNI'),
+  sheets: z.array(z.record(z.string().max(64), z.unknown())).max(20).optional().default([])
 });
 
 export async function POST(req: NextRequest) {

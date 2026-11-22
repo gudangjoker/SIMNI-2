@@ -95,7 +95,7 @@ Daftar seluruh workspace resmi di Firebase RTDB (`src/lib/auth/workspace-registr
   - `ws_pai_123` (Guru PAI Tingkat Rendah - Kelas 1, 2, 3)
   - `ws_pai_456` (Guru PAI Tingkat Tinggi - Kelas 4, 5, 6)
 - **Workspace Kantor & Tata Usaha**:
-  - `ws_admin` / `admin-kelas-3a` (Pusat administrasi)
+  - `ws_admin` (Pusat administrasi)
 
 ### 3.2 Pemetaan Jenjang Mengajar (`Grade-Level Scope Binding`)
 Setiap akun guru mapel memiliki atribut wajib:

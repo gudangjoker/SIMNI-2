@@ -71,10 +71,11 @@ describe('Access Policy & Permission Matrix (access-policy.ts)', () => {
       expect(canWriteClass(superuser, '6B', { category: 'notes' })).toBe(true);
     });
 
-    it('6. Guru Kelas hanya berwenang menulis pada kelas yang ditugaskan', () => {
+    it('6. Guru Kelas hanya berwenang menulis pada kelas yang ditugaskan (kecuali dokumen)', () => {
       expect(canWriteClass(guruKelas1A, '1A', { category: 'students' })).toBe(true);
       expect(canWriteClass(guruKelas1A, '1A', { category: 'grades' })).toBe(true);
       expect(canWriteClass(guruKelas1A, '1A', { category: 'attendance' })).toBe(true);
+      expect(canWriteClass(guruKelas1A, '1A', { category: 'documents' })).toBe(false);
 
       // Kelas lain ditolak
       expect(canWriteClass(guruKelas1A, '1B', { category: 'students' })).toBe(false);

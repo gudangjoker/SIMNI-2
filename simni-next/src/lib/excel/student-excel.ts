@@ -2,6 +2,10 @@ import ExcelJS from 'exceljs';
 import { Student } from '@/types/student';
 import { ClassId } from '@/types/auth';
 import { REGULAR_CLASSES } from '../constants/subjects';
+import { sanitizeSpreadsheetCell } from '@/lib/utils/sanitize';
+
+const MAX_EXCEL_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_EXCEL_ROWS = 2000;
 
 export interface ParsedStudentResult {
   validStudents: Student[];
@@ -168,11 +172,11 @@ export async function exportStudentsToExcel(options: {
       const r = sheet.getRow(6 + idx);
       r.values = [
         idx + 1,
-        st.NISN,
-        st['Nama Lengkap'],
-        st.Panggilan || '-',
-        st.Kelas,
-        st.Kelompok || '-'
+        sanitizeSpreadsheetCell(st.NISN),
+        sanitizeSpreadsheetCell(st['Nama Lengkap']),
+        sanitizeSpreadsheetCell(st.Panggilan || '-'),
+        sanitizeSpreadsheetCell(st.Kelas),
+        sanitizeSpreadsheetCell(st.Kelompok || '-')
       ];
       r.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
       for (let c = 1; c <= 6; c++) {
@@ -205,11 +209,11 @@ export async function exportStudentsToExcel(options: {
         const r = sheet.getRow(6 + idx);
         r.values = [
           idx + 1,
-          st.NISN,
-          st['Nama Lengkap'],
-          st.Panggilan || '-',
-          st.Kelas,
-          st.Kelompok || '-'
+          sanitizeSpreadsheetCell(st.NISN),
+          sanitizeSpreadsheetCell(st['Nama Lengkap']),
+          sanitizeSpreadsheetCell(st.Panggilan || '-'),
+          sanitizeSpreadsheetCell(st.Kelas),
+          sanitizeSpreadsheetCell(st.Kelompok || '-')
         ];
         r.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
         for (let c = 1; c <= 6; c++) {
@@ -241,6 +245,10 @@ export async function exportStudentsToExcel(options: {
  * Parsing file Excel siswa dari unggahan pengguna
  */
 export async function parseStudentExcelFile(file: File, fallbackClass: ClassId): Promise<ParsedStudentResult> {
+  if (file.size > MAX_EXCEL_FILE_BYTES) {
+    throw new Error('Ukuran berkas Excel melebihi batas maksimum 5 MB.');
+  }
+
   const arrayBuffer = await file.arrayBuffer();
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(arrayBuffer);
@@ -249,7 +257,7 @@ export async function parseStudentExcelFile(file: File, fallbackClass: ClassId):
   const errors: { row: number; sheet: string; message: string }[] = [];
   let totalRows = 0;
 
-  workbook.eachSheet((worksheet, sheetId) => {
+  workbook.eachSheet((worksheet) => {
     const sheetName = worksheet.name;
     // Deteksi kelas dari nama sheet jika formatnya seperti "Kelas 1A" atau "1A"
     let sheetClass: ClassId = fallbackClass;
@@ -261,6 +269,8 @@ export async function parseStudentExcelFile(file: File, fallbackClass: ClassId):
     let headerRowIdx = -1;
 
     worksheet.eachRow((row, rowNumber) => {
+      if (totalRows >= MAX_EXCEL_ROWS) return;
+
       // Cari baris header
       const rowValues = row.values as unknown[];
       if (!rowValues) return;
@@ -274,7 +284,6 @@ export async function parseStudentExcelFile(file: File, fallbackClass: ClassId):
       // Jika sudah melewati header, lakukan parsing data
       if (headerRowIdx !== -1 && rowNumber > headerRowIdx) {
         // Ambil nilai sel
-        const cellNo = row.getCell(1).text?.trim();
         const cellNisn = row.getCell(2).text?.trim().replace(/[^0-9]/g, '');
         const cellNama = row.getCell(3).text?.trim();
         const cellPanggilan = row.getCell(4).text?.trim();

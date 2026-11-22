@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { 
   LayoutDashboard, Users, CalendarCheck, Award, BookOpen, 
   FileText, GraduationCap, FolderGit2, Settings, ShieldCheck, 
-  X, Sparkles, User, UserCog, LogOut 
+  X, Sparkles, UserCog, LogOut 
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import { useAppStore } from '@/stores/app-store';

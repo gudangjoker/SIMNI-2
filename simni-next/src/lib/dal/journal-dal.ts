@@ -9,7 +9,8 @@ export async function getJournalEntriesDAL(classId: ClassId, academicYear: strin
 }
 
 export async function saveJournalEntryDAL(entry: JournalEntry, academicYear: string): Promise<boolean> {
-  const key = `${entry.Tanggal}_${entry.Jam_Ke}_${entry.Mapel}`;
+  const safeMapel = entry.Mapel.trim().replace(/[.#$\[\]\/]/g, '_');
+  const key = `${entry.Tanggal}_${entry.Jam_Ke}_${safeMapel}`;
   return await dalSet(`Jurnal/${key}`, entry, entry.Kelas, academicYear);
 }
 

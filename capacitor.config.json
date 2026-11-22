@@ -8,7 +8,6 @@
     "cleartext": false,
     "allowNavigation": [
       "simni.vercel.app",
-      "*.vercel.app",
       "*.firebaseapp.com",
       "*.googleapis.com"
     ]

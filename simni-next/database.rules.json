@@ -4,58 +4,64 @@
     ".write": false,
     "workspaces": {
       "$workspaceId": {
-        ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.workspaceId === $workspaceId)",
+        ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId) || (auth.token.role === 'operator' && $workspaceId === 'ws_admin'))",
         ".write": false,
         "settings": {
           "identity": {
-            ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || auth.token.role === 'guru_mapel' || auth.token.workspaceId === $workspaceId)",
+            ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId) || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || (($workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pjok') && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_123' && auth.token.subject == 'PAI'))) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || ($workspaceId == 'ws_pjok_456' && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_456' && auth.token.subject == 'PAI'))) || auth.token.gradeLevel == 'all' || ($workspaceId == auth.token.workspaceId && ($workspaceId == 'ws_komputer' || $workspaceId == 'ws_bahasa_inggris' || $workspaceId == 'ws_bahasa_arab' || $workspaceId == 'ws_btq' || $workspaceId == 'ws_tahfidz' || $workspaceId == 'ws_bahasa_sunda' || $workspaceId == 'ws_seni_musik' || $workspaceId == 'ws_seni_rupa')))))",
             ".validate": "newData.hasChildren(['nama_aplikasi', 'tahun_pelajaran'])"
           }
         },
         "academicYears": {
           "$academicYear": {
             "Siswa": {
-              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || auth.token.workspaceId === $workspaceId || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || $workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pai_123' || $workspaceId == 'ws_pjok')) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || $workspaceId == 'ws_pjok_456' || $workspaceId == 'ws_pai_456')) || auth.token.gradeLevel == 'all' || auth.token.gradeLevel == null)))",
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId) || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || (($workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pjok') && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_123' && auth.token.subject == 'PAI'))) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || ($workspaceId == 'ws_pjok_456' && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_456' && auth.token.subject == 'PAI'))) || auth.token.gradeLevel == 'all' || ($workspaceId == auth.token.workspaceId && ($workspaceId == 'ws_komputer' || $workspaceId == 'ws_bahasa_inggris' || $workspaceId == 'ws_bahasa_arab' || $workspaceId == 'ws_btq' || $workspaceId == 'ws_tahfidz' || $workspaceId == 'ws_bahasa_sunda' || $workspaceId == 'ws_seni_musik' || $workspaceId == 'ws_seni_rupa')))))",
               ".indexOn": ["NISN", "Kelas", "Kelompok", "status"]
             },
             "Presensi": {
-              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || auth.token.workspaceId === $workspaceId || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || $workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pai_123' || $workspaceId == 'ws_pjok')) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || $workspaceId == 'ws_pjok_456' || $workspaceId == 'ws_pai_456')) || auth.token.gradeLevel == 'all' || auth.token.gradeLevel == null)))",
-              ".indexOn": ["tanggal", "NISN", "status"]
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId) || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || (($workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pjok') && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_123' && auth.token.subject == 'PAI'))) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || ($workspaceId == 'ws_pjok_456' && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_456' && auth.token.subject == 'PAI'))) || auth.token.gradeLevel == 'all' || ($workspaceId == auth.token.workspaceId && ($workspaceId == 'ws_komputer' || $workspaceId == 'ws_bahasa_inggris' || $workspaceId == 'ws_bahasa_arab' || $workspaceId == 'ws_btq' || $workspaceId == 'ws_tahfidz' || $workspaceId == 'ws_bahasa_sunda' || $workspaceId == 'ws_seni_musik' || $workspaceId == 'ws_seni_rupa')))))",
+              ".indexOn": ["tanggal", "Tanggal", "NISN", "status", "Status"]
             },
             "Mapel_TP": {
-              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.workspaceId === $workspaceId || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || $workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pai_123' || $workspaceId == 'ws_pjok')) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || $workspaceId == 'ws_pjok_456' || $workspaceId == 'ws_pai_456')) || auth.token.gradeLevel == 'all' || auth.token.gradeLevel == null)))",
-              ".indexOn": ["mapel", "semester", "kode_tp"]
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId) || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || (($workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pjok') && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_123' && auth.token.subject == 'PAI'))) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || ($workspaceId == 'ws_pjok_456' && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_456' && auth.token.subject == 'PAI'))) || auth.token.gradeLevel == 'all' || ($workspaceId == auth.token.workspaceId && ($workspaceId == 'ws_komputer' || $workspaceId == 'ws_bahasa_inggris' || $workspaceId == 'ws_bahasa_arab' || $workspaceId == 'ws_btq' || $workspaceId == 'ws_tahfidz' || $workspaceId == 'ws_bahasa_sunda' || $workspaceId == 'ws_seni_musik' || $workspaceId == 'ws_seni_rupa')))))",
+              ".indexOn": ["mapel", "Mapel", "semester", "Semester", "kode_tp", "Kode_TP"]
             },
             "Nilai_TP": {
-              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.workspaceId === $workspaceId || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || $workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pai_123' || $workspaceId == 'ws_pjok')) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || $workspaceId == 'ws_pjok_456' || $workspaceId == 'ws_pai_456')) || auth.token.gradeLevel == 'all' || auth.token.gradeLevel == null)))",
-              ".indexOn": ["NISN", "learningObjectiveId", "mapel"]
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId) || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || (($workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pjok') && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_123' && auth.token.subject == 'PAI'))) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || ($workspaceId == 'ws_pjok_456' && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_456' && auth.token.subject == 'PAI'))) || auth.token.gradeLevel == 'all' || ($workspaceId == auth.token.workspaceId && ($workspaceId == 'ws_komputer' || $workspaceId == 'ws_bahasa_inggris' || $workspaceId == 'ws_bahasa_arab' || $workspaceId == 'ws_btq' || $workspaceId == 'ws_tahfidz' || $workspaceId == 'ws_bahasa_sunda' || $workspaceId == 'ws_seni_musik' || $workspaceId == 'ws_seni_rupa')))))",
+              ".indexOn": ["NISN", "learningObjectiveId", "ID_TP", "mapel", "Mapel"]
             },
             "Jurnal": {
-              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.workspaceId === $workspaceId || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || $workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pai_123' || $workspaceId == 'ws_pjok')) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || $workspaceId == 'ws_pjok_456' || $workspaceId == 'ws_pai_456')) || auth.token.gradeLevel == 'all' || auth.token.gradeLevel == null)))",
-              ".indexOn": ["tanggal", "mapel"]
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId) || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || (($workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pjok') && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_123' && auth.token.subject == 'PAI'))) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || ($workspaceId == 'ws_pjok_456' && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_456' && auth.token.subject == 'PAI'))) || auth.token.gradeLevel == 'all' || ($workspaceId == auth.token.workspaceId && ($workspaceId == 'ws_komputer' || $workspaceId == 'ws_bahasa_inggris' || $workspaceId == 'ws_bahasa_arab' || $workspaceId == 'ws_btq' || $workspaceId == 'ws_tahfidz' || $workspaceId == 'ws_bahasa_sunda' || $workspaceId == 'ws_seni_musik' || $workspaceId == 'ws_seni_rupa')))))",
+              ".indexOn": ["tanggal", "Tanggal", "mapel", "Mapel"]
             },
             "Catatan": {
-              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.workspaceId === $workspaceId)",
-              ".indexOn": ["tanggal", "NISN"]
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId))",
+              ".indexOn": ["tanggal", "Tanggal", "NISN"]
             },
             "Jadwal": {
-              ".read": "auth != null",
-              ".indexOn": ["hari", "jamKe"]
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId) || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || (($workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pjok') && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_123' && auth.token.subject == 'PAI'))) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || ($workspaceId == 'ws_pjok_456' && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_456' && auth.token.subject == 'PAI'))) || auth.token.gradeLevel == 'all' || ($workspaceId == auth.token.workspaceId && ($workspaceId == 'ws_komputer' || $workspaceId == 'ws_bahasa_inggris' || $workspaceId == 'ws_bahasa_arab' || $workspaceId == 'ws_btq' || $workspaceId == 'ws_tahfidz' || $workspaceId == 'ws_bahasa_sunda' || $workspaceId == 'ws_seni_musik' || $workspaceId == 'ws_seni_rupa')))))",
+              ".indexOn": ["hari", "Hari", "jamKe", "Jam_Ke"]
             },
             "Dokumen": {
-              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || auth.token.workspaceId === $workspaceId || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || $workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pai_123' || $workspaceId == 'ws_pjok')) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || $workspaceId == 'ws_pjok_456' || $workspaceId == 'ws_pai_456')) || auth.token.gradeLevel == 'all' || auth.token.gradeLevel == null)))",
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId) || (auth.token.role === 'guru_mapel' && ((auth.token.gradeLevel === '1-3' && ($workspaceId.beginsWith('ws_kelas1') || $workspaceId.beginsWith('ws_kelas2') || $workspaceId.beginsWith('ws_kelas3') || (($workspaceId == 'ws_pjok_123' || $workspaceId == 'ws_pjok') && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_123' && auth.token.subject == 'PAI'))) || (auth.token.gradeLevel === '4-6' && ($workspaceId.beginsWith('ws_kelas4') || $workspaceId.beginsWith('ws_kelas5') || $workspaceId.beginsWith('ws_kelas6') || ($workspaceId == 'ws_pjok_456' && auth.token.subject == 'PJOK') || ($workspaceId == 'ws_pai_456' && auth.token.subject == 'PAI'))) || auth.token.gradeLevel == 'all' || ($workspaceId == auth.token.workspaceId && ($workspaceId == 'ws_komputer' || $workspaceId == 'ws_bahasa_inggris' || $workspaceId == 'ws_bahasa_arab' || $workspaceId == 'ws_btq' || $workspaceId == 'ws_tahfidz' || $workspaceId == 'ws_bahasa_sunda' || $workspaceId == 'ws_seni_musik' || $workspaceId == 'ws_seni_rupa')))))",
               ".indexOn": ["Kategori", "Nama"]
             },
             "LPS": {
-              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.workspaceId === $workspaceId)",
-              ".indexOn": ["reportType", "studentId"]
+              ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId))",
+              ".indexOn": ["reportType", "studentId"],
+              "Templates": {
+                ".indexOn": ["reportType"]
+              },
+              "Reports": {
+                ".indexOn": ["reportType", "studentId"]
+              }
             }
           }
         },
         "enrollmentHistory": {
           "$studentNisn": {
-            ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || auth.token.workspaceId === $workspaceId)",
-            ".indexOn": ["nisn", "academicYear", "classId"]
+            ".read": "auth != null && (auth.token.role === 'superuser' || auth.token.role === 'kepala_sekolah' || auth.token.role === 'operator' || (auth.token.role === 'guru_kelas' && auth.token.workspaceId === $workspaceId))",
+            ".indexOn": ["nisn", "studentNisn", "academicYear", "classId"]
           }
         }
       }
@@ -82,11 +88,17 @@
         "records": {
           ".indexOn": ["id", "nisn", "kelasAsal", "tahunAjaran"]
         }
+      },
+      "$workspaceId": {
+        ".indexOn": ["timestamp"]
       }
     },
     "auditLogs": {
       ".read": false,
-      ".write": false
+      ".write": false,
+      "$workspaceId": {
+        ".indexOn": ["timestamp"]
+      }
     },
     "academicArchives": {
       ".read": false,

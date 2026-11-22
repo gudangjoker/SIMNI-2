@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   escapeCsvCell,
   sanitizeHTML,
-  sanitizeFilename
+  sanitizeFilename,
+  sanitizeSpreadsheetCell
 } from '@/lib/utils/sanitize';
 import {
   generatePrintableHtmlReport,
@@ -34,6 +35,26 @@ describe('Safe Export, CSV Injection Defense & HTML Sanitization (tests/export/e
       expect(escapeCsvCell(null)).toBe('""');
       expect(escapeCsvCell(undefined)).toBe('""');
       expect(escapeCsvCell('')).toBe('""');
+    });
+
+    it('3b. Payload formula dengan leading whitespace atau newline tetap diprefiks petik tunggal', () => {
+      expect(escapeCsvCell(' =SUM(1,2)')).toBe('"\' =SUM(1,2)"');
+      expect(escapeCsvCell('\n=CMD()')).toBe('"\'\n=CMD()"');
+      expect(escapeCsvCell('  +cmd|\' /C calc\'!A0')).toBe('"\'  +cmd|\' /C calc\'!A0"');
+    });
+  });
+
+  describe('sanitizeSpreadsheetCell', () => {
+    it('menetralkan formula injection (termasuk leading whitespace) untuk sel ExcelJS tanpa merusak angka atau teks aman', () => {
+      expect(sanitizeSpreadsheetCell('=SUM(A1:A5)')).toBe("'=SUM(A1:A5)");
+      expect(sanitizeSpreadsheetCell(' =SUM(1,2)')).toBe("' =SUM(1,2)");
+      expect(sanitizeSpreadsheetCell('\n=CMD()')).toBe("'\n=CMD()");
+      expect(sanitizeSpreadsheetCell('+62812345678')).toBe("'+62812345678");
+      expect(sanitizeSpreadsheetCell('@BTQ_GROUP')).toBe("'@BTQ_GROUP");
+      expect(sanitizeSpreadsheetCell(95)).toBe(95);
+      expect(sanitizeSpreadsheetCell('-5')).toBe('-5');
+      expect(sanitizeSpreadsheetCell('-')).toBe('-');
+      expect(sanitizeSpreadsheetCell('Ahmad Fatih')).toBe('Ahmad Fatih');
     });
   });
 

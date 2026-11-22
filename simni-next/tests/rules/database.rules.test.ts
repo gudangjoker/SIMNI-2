@@ -81,15 +81,18 @@ describe('Firebase Realtime Database Security Rules via Emulator (tests/rules/da
   it('c1. guru_mapel: baca root /workspaces/ws_kelas1a -> GAGAL (terkunci di level granular)', async () => {
     const guruMapel = testEnv.authenticatedContext('uid_mapel_pjok1', {
       role: 'guru_mapel',
+      workspaceId: 'ws_pjok_123',
       subject: 'PJOK',
       gradeLevel: '1-3',
     });
     await assertFails(guruMapel.database().ref('workspaces/ws_kelas1a').get());
+    await assertFails(guruMapel.database().ref('workspaces/ws_pjok_123').get());
   });
 
   it('c2. guru_mapel (1-3): baca Siswa ws_kelas1a & ws_kelas2b -> berhasil; ws_kelas4a -> gagal', async () => {
     const guruMapel1 = testEnv.authenticatedContext('uid_mapel_pjok1', {
       role: 'guru_mapel',
+      workspaceId: 'ws_pjok_123',
       subject: 'PJOK',
       gradeLevel: '1-3',
     });
@@ -101,6 +104,7 @@ describe('Firebase Realtime Database Security Rules via Emulator (tests/rules/da
   it('c3. guru_mapel (4-6): baca Siswa ws_kelas4a -> berhasil; ws_kelas1a -> gagal', async () => {
     const guruMapel2 = testEnv.authenticatedContext('uid_mapel_pjok2', {
       role: 'guru_mapel',
+      workspaceId: 'ws_pjok_123',
       subject: 'PJOK',
       gradeLevel: '4-6',
     });
@@ -111,10 +115,23 @@ describe('Firebase Realtime Database Security Rules via Emulator (tests/rules/da
   it('c4. guru_mapel: baca Catatan rahasia wali kelas -> GAGAL MUTLAK', async () => {
     const guruMapel = testEnv.authenticatedContext('uid_mapel_pai1', {
       role: 'guru_mapel',
+      workspaceId: 'ws_pjok_123',
       subject: 'PAI',
       gradeLevel: '1-3',
     });
     await assertFails(guruMapel.database().ref('workspaces/ws_kelas1a/academicYears/2026-2027/Catatan').get());
+    await assertFails(guruMapel.database().ref('workspaces/ws_kelas1a/academicYears/2026-2027/LPS').get());
+    await assertFails(guruMapel.database().ref('workspaces/ws_pjok_123/academicYears/2026-2027/Catatan').get());
+    await assertFails(guruMapel.database().ref('workspaces/ws_pjok_123/academicYears/2026-2027/LPS').get());
+
+    const guruMapelWithClassWs = testEnv.authenticatedContext('uid_mapel_ws1a', {
+      role: 'guru_mapel',
+      workspaceId: 'ws_kelas1a',
+      subject: 'PJOK',
+      gradeLevel: '1-3',
+    });
+    await assertFails(guruMapelWithClassWs.database().ref('workspaces/ws_kelas1a/academicYears/2026-2027/Catatan').get());
+    await assertFails(guruMapelWithClassWs.database().ref('workspaces/ws_kelas1a/academicYears/2026-2027/LPS').get());
   });
 
   it('d1. kepala_sekolah: baca semua workspace -> berhasil', async () => {
@@ -183,10 +200,22 @@ describe('Firebase Realtime Database Security Rules via Emulator (tests/rules/da
     await assertFails(guru1A.database().ref('academicArchives').get());
   });
 
-  it('g. akun terautentikasi TANPA claims: baca workspace manapun -> gagal', async () => {
+  it('g. akun terautentikasi TANPA claims: baca workspace manapun atau Jadwal -> gagal', async () => {
     const noClaimsUser = testEnv.authenticatedContext('uid_no_claims', {});
     await assertFails(noClaimsUser.database().ref('workspaces/ws_kelas1a').get());
     await assertFails(noClaimsUser.database().ref('workspaces/ws_kelas1b').get());
+    await assertFails(noClaimsUser.database().ref('workspaces/ws_kelas1a/academicYears/2026-2027/Jadwal').get());
+  });
+
+  it('c5. guru_mapel dengan gradeLevel null: baca Siswa atau Jadwal -> gagal (fail-closed)', async () => {
+    const guruMapelNoGrade = testEnv.authenticatedContext('uid_mapel_nograde', {
+      role: 'guru_mapel',
+      subject: 'PJOK',
+      gradeLevel: null,
+    });
+    await assertFails(guruMapelNoGrade.database().ref('workspaces/ws_kelas1a/academicYears/2026-2027/Siswa').get());
+    await assertFails(guruMapelNoGrade.database().ref('workspaces/ws_kelas1a/academicYears/2026-2027/Jadwal').get());
+    await assertFails(guruMapelNoGrade.database().ref('workspaces/ws_kelas1a/settings/identity').get());
   });
 
   it('h. validasi settings/identity: set tanpa field wajib -> gagal', async () => {

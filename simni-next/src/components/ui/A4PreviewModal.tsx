@@ -3,15 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Printer, 
-  RotateCw, 
   ZoomIn, 
   ZoomOut, 
-  Maximize2, 
   X, 
-  FileSpreadsheet, 
-  Download, 
-  Check, 
-  Sparkles,
   School
 } from 'lucide-react';
 import { Button } from './Button';
