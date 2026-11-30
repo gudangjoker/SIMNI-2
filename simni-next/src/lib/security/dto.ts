@@ -18,6 +18,15 @@ export interface SafeUserDTO {
   assignedGradeLevel?: SpecialistGradeLevel;
 }
 
+/**
+ * DTO khusus daftar akun (bukan sesi): menambahkan status dan registrationId
+ * agar UI dapat menampilkan akun yang menunggu persetujuan.
+ */
+export interface SafeUserListDTO extends SafeUserDTO {
+  status?: UserSession['status'];
+  registrationId?: string;
+}
+
 export interface SafeStudentDTO {
   ID_Siswa: string;
   NISN: string;
@@ -92,9 +101,17 @@ export function toSafeUserDTO(raw: unknown): SafeUserDTO {
   };
 }
 
-export function toSafeUserListDTO(rawList: unknown): SafeUserDTO[] {
+export function toSafeUserListDTO(rawList: unknown): SafeUserListDTO[] {
   if (!Array.isArray(rawList)) return [];
-  return rawList.map(toSafeUserDTO);
+  return rawList.map((raw) => {
+    const base = toSafeUserDTO(raw);
+    const u = raw as Partial<UserSession> & { registrationId?: unknown };
+    return {
+      ...base,
+      ...(u.status ? { status: u.status } : {}),
+      ...(u.registrationId ? { registrationId: String(u.registrationId) } : {})
+    };
+  });
 }
 
 /**

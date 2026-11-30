@@ -15,11 +15,12 @@ import {
   ToggleRight,
   Palette,
   Calendar,
-  RotateCcw
+  RotateCcw,
+  Check
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { CABANG_SENI_OPTIONS } from '@/lib/constants/subjects';
-import { ClassId, SpecialistSubject, SpecialistGradeLevel } from '@/types/auth';
+import { ClassId, SpecialistSubject, SpecialistGradeLevel, UserSession } from '@/types/auth';
 import { SPECIALIST_SUBJECTS } from '@/lib/auth/access-policy';
 
 const CLASSES: ClassId[] = ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B', '5A', '5B', '6A', '6B'];
@@ -30,6 +31,7 @@ export default function AccountsFeatureView() {
   const setAcademicYear = useAppStore((state) => state.setAcademicYear);
   const currentUser = useAppStore((state) => state.currentUser);
   const accounts = useAppStore((state) => state.accounts);
+  const setAccounts = useAppStore((state) => state.setAccounts);
   const updateUserAssignment = useAppStore((state) => state.updateUserAssignment);
   const resetAccountsToDefault = useAppStore((state) => state.resetAccountsToDefault);
 
@@ -150,6 +152,56 @@ export default function AccountsFeatureView() {
     if (!window.confirm('Kembalikan seluruh formasi penempatan guru ke konfigurasi default?')) return;
     resetAccountsToDefault();
     toast('Formasi penempatan akun guru berhasil di-reset ke default.', 'info');
+  };
+
+  const [approvingUid, setApprovingUid] = useState<string | null>(null);
+  const [approvalGradeLevels, setApprovalGradeLevels] = useState<
+    Record<string, SpecialistGradeLevel | ''>
+  >({});
+
+  const handleApproveRegistration = async (acc: UserSession) => {
+    const regId = acc.registrationId || acc.uid;
+    const gradeLevel = approvalGradeLevels[acc.uid] || '';
+    if (acc.role === 'guru_mapel' && !gradeLevel) {
+      toast('Pilih jenjang tugas terlebih dahulu sebelum menyetujui guru mapel.', 'warning');
+      return;
+    }
+
+    setApprovingUid(acc.uid);
+    try {
+      const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'approve_registration',
+          regId,
+          ...(acc.role === 'guru_mapel' && gradeLevel ? { assignedGradeLevel: gradeLevel } : {})
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Gagal menyetujui pendaftaran akun.');
+      }
+      setAccounts(
+        accounts.map((a) =>
+          a.uid === acc.uid
+            ? {
+                ...a,
+                status: 'active',
+                ...(acc.role === 'guru_mapel' && gradeLevel
+                  ? { assignedGradeLevel: gradeLevel }
+                  : {})
+              }
+            : a
+        )
+      );
+      toast(`Pendaftaran ${acc.name} berhasil disetujui.`, 'success');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyetujui pendaftaran akun.';
+      toast(msg, 'error');
+    } finally {
+      setApprovingUid(null);
+    }
   };
 
   return (
@@ -407,9 +459,44 @@ export default function AccountsFeatureView() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-center">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60">
-                          Aktif
-                        </span>
+                        {acc.status === 'pending_approval' ? (
+                          <div className="flex flex-col items-center gap-1.5">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60">
+                              Menunggu Persetujuan
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {acc.role === 'guru_mapel' && (
+                                <select
+                                  value={approvalGradeLevels[acc.uid] || ''}
+                                  onChange={(e) =>
+                                    setApprovalGradeLevels((prev) => ({
+                                      ...prev,
+                                      [acc.uid]: e.target.value as SpecialistGradeLevel | ''
+                                    }))
+                                  }
+                                  className="px-2 py-1 text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800 rounded-lg cursor-pointer"
+                                >
+                                  <option value="">Pilih Jenjang</option>
+                                  <option value="1-3">Kelas 1 - 3</option>
+                                  <option value="4-6">Kelas 4 - 6</option>
+                                  <option value="all">Semua Kelas</option>
+                                </select>
+                              )}
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                disabled={approvingUid === acc.uid}
+                                onClick={() => void handleApproveRegistration(acc)}
+                              >
+                                <Check className="w-3.5 h-3.5" /> Setujui
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60">
+                            Aktif
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );

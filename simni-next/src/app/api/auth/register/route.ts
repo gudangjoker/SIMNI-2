@@ -1,9 +1,12 @@
 import { NextRequest } from 'next/server';
 import { createHash, randomBytes } from 'crypto';
+import type { Auth } from 'firebase-admin/auth';
+import type { Database } from 'firebase-admin/database';
 import { getFirebaseAdmin } from '@/lib/firebase/admin';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { rateLimit } from '@/lib/security/rate-limit';
 import { checkContentLength, MAX_JSON_BODY_BYTES } from '@/lib/security/request-size';
+import { PRESET_ACCOUNTS } from '@/lib/auth/access-policy';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +30,84 @@ function getClientIp(req: NextRequest): string {
     req.headers.get('x-real-ip')?.trim() ||
     'unknown'
   );
+}
+
+/**
+ * Mengembalikan undangan menjadi belum terpakai. Kegagalan di sini tidak boleh
+ * menutupi error utama, sehingga ditelan setelah dicatat.
+ */
+async function releaseInvite(inviteRef: ReturnType<Database['ref']>): Promise<void> {
+  try {
+    await inviteRef.transaction((current) => {
+      if (current === null || current === undefined) return current;
+      const next: Record<string, unknown> = { ...(current as Record<string, unknown>), isUsed: false };
+      delete next.usedBy;
+      delete next.usedAt;
+      return next;
+    });
+  } catch (err: unknown) {
+    console.warn('[Register API] Gagal mengembalikan status undangan:', err);
+  }
+}
+
+async function emailExistsInAccounts(
+  adminDatabase: Database,
+  normalizedEmail: string
+): Promise<boolean> {
+  const snap = await adminDatabase.ref('administrativeOperations/accounts/users').get();
+  if (!snap.exists()) return false;
+  const raw = snap.val();
+  const list: unknown[] = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object'
+    ? Object.values(raw as Record<string, unknown>)
+    : [];
+  return list.some((acc) => {
+    const email = (acc as { email?: unknown } | null)?.email;
+    return typeof email === 'string' && email.trim().toLowerCase() === normalizedEmail;
+  });
+}
+
+async function assertEmailAvailable(
+  adminAuth: Auth,
+  adminDatabase: Database,
+  normalizedEmail: string
+): Promise<ReturnType<typeof apiError> | null> {
+  try {
+    await adminAuth.getUserByEmail(normalizedEmail);
+    return apiError(
+      'Email ini sudah terdaftar pada sistem autentikasi. Gunakan email lain atau hubungi Superuser.',
+      undefined,
+      409
+    );
+  } catch (err: unknown) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code !== 'auth/user-not-found') {
+      return apiError(
+        'Layanan autentikasi sedang tidak tersedia. Pendaftaran belum diproses, silakan coba kembali.',
+        err,
+        503
+      );
+    }
+  }
+
+  try {
+    if (await emailExistsInAccounts(adminDatabase, normalizedEmail)) {
+      return apiError(
+        'Email ini sudah terdaftar sebagai akun sekolah. Gunakan email lain atau hubungi Superuser.',
+        undefined,
+        409
+      );
+    }
+  } catch (err: unknown) {
+    return apiError(
+      'Gagal memeriksa data akun sekolah. Pendaftaran belum diproses, silakan coba kembali.',
+      err,
+      503
+    );
+  }
+
+  return null;
 }
 
 export async function POST(req: NextRequest) {
@@ -99,7 +180,11 @@ export async function POST(req: NextRequest) {
       // Fallback open if settings path is not seeded or mocked
     }
 
-    // 2. Atomically validate & consume invite code via RTDB transaction (prevents TOCTOU race condition)
+    // 2. Tolak lebih awal bila email sudah terdaftar (Firebase Auth atau accounts/users) sebelum undangan dikonsumsi
+    const emailConflict = await assertEmailAvailable(adminAuth, adminDatabase, normalizedEmail);
+    if (emailConflict) return emailConflict;
+
+    // 3. Atomically validate & consume invite code via RTDB transaction (prevents TOCTOU race condition)
     const cleanInvite = inviteCode.trim().toUpperCase();
     const codeHash = createHash('sha256').update(cleanInvite).digest('hex');
     const invitePath = `administrativeOperations/invites/${codeHash}`;
@@ -180,49 +265,42 @@ export async function POST(req: NextRequest) {
       return apiError('Gagal memproses kode undangan. Silakan coba kembali.', undefined, 503);
     }
 
-    // 3. Delete single-use verification token after invite is atomically consumed
+    // 4. Delete single-use verification token after invite is atomically consumed
     await tokenRef.remove();
 
-    // 4. Save pending registration record for Superuser review
-    const regId = `REG_${Date.now()}_${randomBytes(4).toString('hex')}`;
-    const registrationPath = `administrativeOperations/pendingRegistrations/${regId}`;
-
-    let newUid = `USR_${Date.now()}_${randomBytes(4).toString('hex')}`;
+    // 5. Buat akun Firebase Auth (tanpa UID palsu)
+    let newUid: string;
     try {
-      if (adminAuth && typeof (adminAuth as { createUser?: unknown }).createUser === 'function') {
-        const createdUser = await (
-          adminAuth as {
-            createUser: (props: {
-              email: string;
-              password: string;
-              displayName: string;
-              emailVerified: boolean;
-            }) => Promise<{ uid?: string }>;
-          }
-        ).createUser({
-          email: normalizedEmail,
-          password,
-          displayName: name.trim(),
-          emailVerified: true
-        });
-        if (createdUser?.uid) {
-          newUid = createdUser.uid;
-        }
+      const createdUser = await adminAuth.createUser({
+        email: normalizedEmail,
+        password,
+        displayName: name.trim(),
+        emailVerified: true
+      });
+      if (!createdUser?.uid) {
+        throw new Error('Firebase Auth tidak mengembalikan UID pengguna.');
       }
-    } catch {
-      // Safe fallback when adminAuth.createUser is unavailable or mocked
+      newUid = createdUser.uid;
+    } catch (err: unknown) {
+      await releaseInvite(inviteRef);
+      const code = (err as { code?: string } | null)?.code;
+      if (code === 'auth/email-already-exists') {
+        return apiError(
+          'Email ini sudah terdaftar pada sistem autentikasi. Gunakan email lain atau hubungi Superuser.',
+          undefined,
+          409
+        );
+      }
+      return apiError(
+        'Gagal membuat akun autentikasi guru. Undangan dikembalikan dan belum terpakai, silakan coba kembali.',
+        err,
+        503
+      );
     }
 
-    await adminDatabase.ref(registrationPath).set({
-      id: regId,
-      uid: newUid,
-      name: name.trim(),
-      email: normalizedEmail,
-      slot: boundSlot,
-      inviteCode: cleanInvite,
-      status: 'pending_approval',
-      requestedAt: new Date().toISOString()
-    });
+    // 6. Simpan permohonan dan akun pending dalam satu langkah; batalkan semuanya bila gagal
+    const regId = `REG_${Date.now()}_${randomBytes(4).toString('hex')}`;
+    const registrationPath = `administrativeOperations/pendingRegistrations/${regId}`;
 
     const specialistSubjects = new Set([
       'PJOK',
@@ -254,21 +332,60 @@ export async function POST(req: NextRequest) {
         : boundSlot;
     const derivedSubject = specialistSubjects.has(boundSlot) ? boundSlot : undefined;
 
+    const newAccount = {
+      uid: newUid,
+      name: name.trim(),
+      email: normalizedEmail,
+      role: derivedRole,
+      assignedClass: derivedClass,
+      ...(derivedSubject ? { subject: derivedSubject } : {}),
+      status: 'pending_approval' as const,
+      sessionVersion: 1,
+      registrationId: regId,
+      createdAt: new Date().toISOString()
+    };
+
     try {
-      await adminDatabase.ref(`administrativeOperations/accounts/users/${newUid}`).set({
+      await adminDatabase.ref(registrationPath).set({
+        id: regId,
         uid: newUid,
         name: name.trim(),
         email: normalizedEmail,
-        role: derivedRole,
-        assignedClass: derivedClass,
-        ...(derivedSubject ? { subject: derivedSubject, assignedGradeLevel: 'all' } : {}),
+        slot: boundSlot,
         status: 'pending_approval',
-        sessionVersion: 1,
-        registrationId: regId,
-        createdAt: new Date().toISOString()
+        requestedAt: new Date().toISOString()
       });
-    } catch {
-      // Safe fallback if mock does not handle users path
+
+      const usersRef = adminDatabase.ref('administrativeOperations/accounts/users');
+      const usersTx = await usersRef.transaction((current) => {
+        const list: Record<string, unknown>[] = Array.isArray(current)
+          ? (current as Record<string, unknown>[])
+          : current && typeof current === 'object'
+          ? Object.values(current as Record<string, Record<string, unknown>>)
+          : [];
+        const base = list.length > 0 ? list : (PRESET_ACCOUNTS as unknown as Record<string, unknown>[]);
+        return [...base.filter((acc) => acc?.uid !== newUid), newAccount];
+      });
+      if (!usersTx.committed) {
+        throw new Error('Transaksi penyimpanan akun dibatalkan.');
+      }
+    } catch (err: unknown) {
+      try {
+        await adminDatabase.ref(registrationPath).remove();
+      } catch (cleanupErr: unknown) {
+        console.warn('[Register API] Gagal menghapus permohonan yang gagal disimpan:', cleanupErr);
+      }
+      try {
+        await adminAuth.deleteUser(newUid);
+      } catch (cleanupErr: unknown) {
+        console.warn('[Register API] Gagal menghapus user Auth hasil pendaftaran:', cleanupErr);
+      }
+      await releaseInvite(inviteRef);
+      return apiError(
+        'Gagal menyimpan data pendaftaran guru. Undangan dikembalikan dan belum terpakai, silakan coba kembali.',
+        err,
+        503
+      );
     }
 
     return apiSuccess({

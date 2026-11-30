@@ -21,6 +21,7 @@ export interface UserSession {
   assignedGradeLevel?: SpecialistGradeLevel;
   status?: 'active' | 'inactive' | 'suspended' | 'pending_approval' | 'pending';
   sessionVersion?: number;
+  registrationId?: string;
 }
 
 export interface UserProfile {

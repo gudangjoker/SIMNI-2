@@ -449,4 +449,95 @@ describe('Accounts API - Boundary hak akses operator (tests/api/accounts-rbac.te
     expect(saveAccountsDAL).not.toHaveBeenCalled();
     expect(accountsStore[0].status).toBe('pending_approval');
   });
+
+  it('19. Guru mapel tanpa assignedGradeLevel ditolak 400 tanpa penulisan', async () => {
+    vi.mocked(requireAuth).mockResolvedValue(sessionFor('superuser', 'SUPER_UID') as never);
+    h.dbStore.set(`${REG_PREFIX}REG_MAPEL`, {
+      uid: 'REG_MAPEL',
+      name: 'Guru PJOK',
+      email: 'pjok@sekolah.id',
+      slot: 'PJOK',
+      status: 'pending',
+    });
+
+    const res = await POST(postAccounts({ action: 'approve_registration', regId: 'REG_MAPEL' }));
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toContain('assignedGradeLevel');
+    expect(saveAccountsDAL).not.toHaveBeenCalled();
+
+    const stored = h.dbStore.get(`${REG_PREFIX}REG_MAPEL`) as Record<string, unknown>;
+    expect(stored.status).toBe('pending');
+  });
+
+  it('20. Guru mapel disetujui dengan assignedGradeLevel dari penyetuju (tanpa default all)', async () => {
+    vi.mocked(requireAuth).mockResolvedValue(sessionFor('superuser', 'SUPER_UID') as never);
+    h.dbStore.set(`${REG_PREFIX}REG_MAPEL_OK`, {
+      uid: 'REG_MAPEL_OK',
+      name: 'Guru PJOK',
+      email: 'pjok.ok@sekolah.id',
+      slot: 'PJOK',
+      status: 'pending',
+    });
+
+    const res = await POST(
+      postAccounts({
+        action: 'approve_registration',
+        regId: 'REG_MAPEL_OK',
+        assignedGradeLevel: '4-6',
+      })
+    );
+    expect(res.status).toBe(200);
+
+    const created = accountsStore.find((a) => a.uid === 'REG_MAPEL_OK');
+    expect(created?.role).toBe('guru_mapel');
+    expect(created?.assignedGradeLevel).toBe('4-6');
+    expect(created?.status).toBe('active');
+  });
+
+  it('21. Akun guru mapel pending tanpa assignedGradeLevel ditolak 400 lewat existingAccountIdx', async () => {
+    vi.mocked(requireAuth).mockResolvedValue(sessionFor('operator', 'OP_UID') as never);
+    accountsStore = [
+      {
+        uid: 'MAPEL_PENDING',
+        name: 'Guru Mapel Menunggu',
+        email: 'mapel.pending@sekolah.id',
+        role: 'guru_mapel',
+        assignedClass: '1A',
+        subject: 'PJOK',
+        status: 'pending_approval',
+      },
+    ];
+
+    const res = await POST(postAccounts({ action: 'approve_registration', regId: 'MAPEL_PENDING' }));
+    expect(res.status).toBe(400);
+    expect(saveAccountsDAL).not.toHaveBeenCalled();
+    expect(accountsStore[0].status).toBe('pending_approval');
+  });
+
+  it('22. Akun guru mapel pending diaktifkan dengan assignedGradeLevel lewat existingAccountIdx', async () => {
+    vi.mocked(requireAuth).mockResolvedValue(sessionFor('operator', 'OP_UID') as never);
+    accountsStore = [
+      {
+        uid: 'MAPEL_PENDING_OK',
+        name: 'Guru Mapel Menunggu',
+        email: 'mapel.ok@sekolah.id',
+        role: 'guru_mapel',
+        assignedClass: '1A',
+        subject: 'PJOK',
+        status: 'pending_approval',
+      },
+    ];
+
+    const res = await POST(
+      postAccounts({
+        action: 'approve_registration',
+        regId: 'MAPEL_PENDING_OK',
+        assignedGradeLevel: '1-3',
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(accountsStore[0].status).toBe('active');
+    expect(accountsStore[0].assignedGradeLevel).toBe('1-3');
+  });
 });

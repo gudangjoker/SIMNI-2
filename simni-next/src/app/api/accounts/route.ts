@@ -33,7 +33,8 @@ const SetRegistrationStatusSchema = z.object({
 
 const ApproveRegistrationSchema = z.object({
   action: z.literal('approve_registration'),
-  regId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/, 'Format regId tidak valid')
+  regId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/, 'Format regId tidak valid'),
+  assignedGradeLevel: z.enum(['1-3', '4-6', 'all']).optional()
 });
 
 export async function GET(request: NextRequest) {
@@ -214,7 +215,8 @@ export async function POST(request: NextRequest) {
       if (action === 'approve_registration') {
         const parsed = ApproveRegistrationSchema.safeParse({
           action: 'approve_registration',
-          regId: body.regId ?? body.payload?.regId
+          regId: body.regId ?? body.payload?.regId,
+          assignedGradeLevel: body.assignedGradeLevel ?? body.payload?.assignedGradeLevel
         });
         if (!parsed.success) {
           return apiError('Parameter regId persetujuan pendaftaran tidak valid.', undefined, 400);
@@ -283,6 +285,15 @@ export async function POST(request: NextRequest) {
             }
           }
 
+          const assignedGradeLevel = parsed.data.assignedGradeLevel;
+          if (role === 'guru_mapel' && !assignedGradeLevel) {
+            return apiError(
+              'Jenjang tugas (assignedGradeLevel) wajib diisi untuk persetujuan guru mapel.',
+              undefined,
+              400
+            );
+          }
+
           await regRef.set({
             ...regData,
             status: 'approved',
@@ -317,7 +328,7 @@ export async function POST(request: NextRequest) {
             email: typeof regData.email === 'string' ? regData.email : '',
             role,
             assignedClass,
-            ...(subject ? { subject, assignedGradeLevel: 'all' } : {}),
+            ...(subject ? { subject, assignedGradeLevel } : {}),
             status: 'active',
             sessionVersion:
               matchedByUidOrEmailIdx >= 0
@@ -350,10 +361,22 @@ export async function POST(request: NextRequest) {
             return apiError('Akses ditolak: Hanya Superuser yang berwenang mengaktifkan kembali akun yang tidak berstatus pending_approval.', undefined, 403);
           }
 
+          const assignedGradeLevel = parsed.data.assignedGradeLevel;
+          if (targetAccount.role === 'guru_mapel' && !assignedGradeLevel) {
+            return apiError(
+              'Jenjang tugas (assignedGradeLevel) wajib diisi untuk persetujuan guru mapel.',
+              undefined,
+              400
+            );
+          }
+
           const updatedAccounts = [...currentAccounts];
           approvedUid = updatedAccounts[existingAccountIdx].uid;
           updatedAccounts[existingAccountIdx] = {
             ...updatedAccounts[existingAccountIdx],
+            ...(targetAccount.role === 'guru_mapel' && assignedGradeLevel
+              ? { assignedGradeLevel }
+              : {}),
             status: 'active',
             sessionVersion: (updatedAccounts[existingAccountIdx].sessionVersion ?? 1) + 1
           };

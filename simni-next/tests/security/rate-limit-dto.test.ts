@@ -192,6 +192,28 @@ describe('Security Layer: Rate Limiting & Strict DTO Sanitization', () => {
       expect(list[0].uid).toBe('u1');
     });
 
+    it('toSafeUserListDTO menyertakan status dan registrationId tanpa mengubah DTO sesi', () => {
+      const raw = {
+        uid: 'u2',
+        name: 'Guru Menunggu',
+        email: 'u2@test.com',
+        role: 'guru_kelas',
+        assignedClass: '2A',
+        status: 'pending_approval',
+        registrationId: 'REG_123',
+        sessionVersion: 1,
+      };
+
+      const list = toSafeUserListDTO([raw]);
+      expect(list[0].status).toBe('pending_approval');
+      expect(list[0].registrationId).toBe('REG_123');
+      expect('sessionVersion' in list[0]).toBe(false);
+
+      const session = toSafeUserDTO(raw);
+      expect('status' in session).toBe(false);
+      expect('registrationId' in session).toBe(false);
+    });
+
     it('toSafeStudentDTO memvalidasi dan memetakan record siswa lengkap', () => {
       expect(() => toSafeStudentDTO(null)).toThrow('Data siswa tidak valid');
 
