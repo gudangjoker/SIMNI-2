@@ -41,6 +41,7 @@ const DirectTransferSchema = z.object({
 const RestoreAlumniSchema = z.object({
   action: z.literal('restore_alumni'),
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/).optional(),
+  alumniId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/).optional(),
   nisn: NisnSchema,
   targetClass: ClassIdSchema,
   academicYear: AcademicYearParamSchema,
@@ -512,9 +513,14 @@ export async function POST(request: NextRequest) {
         }
 
         const classStudents = (await getStudentsDAL(fromClass, academicYear)) || {};
-        const st = classStudents[nisn] || parsed.data.student;
-        if (!st) {
+        const st = classStudents[nisn];
+        if (!st || st.NISN !== nisn) {
           return apiError(`Siswa dengan NISN ${nisn} tidak ditemukan di kelas ${fromClass}.`, undefined, 404);
+        }
+
+        const targetStudents = (await getStudentsDAL(targetClass, academicYear)) || {};
+        if (targetStudents[nisn]) {
+          return apiError(`Siswa dengan NISN ${nisn} sudah terdaftar di kelas ${targetClass}.`, undefined, 409);
         }
 
         const movedStudent = {
@@ -565,6 +571,10 @@ export async function POST(request: NextRequest) {
         }
 
         const { nisn, targetClass, academicYear } = parsed.data;
+        if (parsed.data.student && parsed.data.student.NISN !== nisn) {
+          return apiError('NISN pada data siswa tidak sesuai dengan NISN permohonan pemulihan.', undefined, 400);
+        }
+
         if (typeof assertWritableAcademicYear === 'function') {
           try {
             await assertWritableAcademicYear(academicYear, auth.session?.role);
@@ -578,9 +588,18 @@ export async function POST(request: NextRequest) {
         }
 
         const alumniList = (await getAlumniDAL()) || [];
-        const matchedAlumni = alumniList.find(
-          (a) => a.nisn === nisn || (parsed.data.id && a.id === parsed.data.id)
-        );
+        const requestedAlumniId = parsed.data.alumniId ?? parsed.data.id;
+        const matchedAlumni = requestedAlumniId
+          ? alumniList.find((a) => a.id === requestedAlumniId && a.nisn === nisn)
+          : alumniList.find((a) => a.nisn === nisn);
+        if (!matchedAlumni) {
+          return apiError(`Data alumni dengan NISN ${nisn} tidak ditemukan.`, undefined, 404);
+        }
+
+        const targetStudents = (await getStudentsDAL(targetClass, academicYear)) || {};
+        if (targetStudents[nisn]) {
+          return apiError(`Siswa dengan NISN ${nisn} sudah terdaftar di kelas ${targetClass}.`, undefined, 409);
+        }
 
         const restoredStudent = parsed.data.student
           ? { ...parsed.data.student, Kelas: targetClass, status: 'aktif' as const }
@@ -641,12 +660,36 @@ export async function POST(request: NextRequest) {
         }
 
         const { mutationId, nisn, targetClass, academicYear } = parsed.data;
+        if (parsed.data.student && parsed.data.student.NISN !== nisn) {
+          return apiError('NISN pada data siswa tidak sesuai dengan NISN permohonan pemulihan.', undefined, 400);
+        }
+
         if (
           auth.session?.role !== 'superuser' &&
           auth.session?.role !== 'operator' &&
-          !(auth.session?.role === 'guru_kelas' && auth.session.assignedClass === targetClass)
+          auth.session?.role !== 'guru_kelas'
         ) {
           return apiError(`Akses ditolak: Anda tidak berwenang memulihkan siswa mutasi ke kelas ${targetClass}.`, undefined, 403);
+        }
+
+        if (
+          auth.session?.role === 'guru_kelas' &&
+          targetClass !== auth.session.assignedClass
+        ) {
+          return apiError(`Akses ditolak: Anda tidak berwenang memulihkan siswa mutasi ke kelas ${targetClass}.`, undefined, 403);
+        }
+
+        const mutationsList = (await getMutationsDAL()) || [];
+        const matchedMutation = mutationsList.find((m) => m.id === mutationId && m.nisn === nisn);
+        if (!matchedMutation) {
+          return apiError(`Catatan mutasi ${mutationId} untuk NISN ${nisn} tidak ditemukan.`, undefined, 404);
+        }
+
+        if (
+          auth.session?.role === 'guru_kelas' &&
+          matchedMutation.kelasAsal !== auth.session.assignedClass
+        ) {
+          return apiError(`Catatan mutasi ${mutationId} untuk NISN ${nisn} tidak ditemukan.`, undefined, 404);
         }
 
         if (typeof assertWritableAcademicYear === 'function') {
@@ -661,17 +704,12 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        const mutationsList = (await getMutationsDAL()) || [];
-        const matchedMutation = mutationsList.find(
-          (m) => m.id === mutationId || m.nisn === nisn
-        );
-
         const restoredStudent = parsed.data.student
           ? { ...parsed.data.student, Kelas: targetClass, status: 'aktif' as const }
           : {
               ID_Siswa: `SIS_${nisn}`,
               NISN: nisn,
-              'Nama Lengkap': matchedMutation?.namaLengkap || `Siswa ${nisn}`,
+              'Nama Lengkap': matchedMutation.namaLengkap || `Siswa ${nisn}`,
               Kelas: targetClass,
               status: 'aktif' as const
             };

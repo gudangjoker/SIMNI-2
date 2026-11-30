@@ -151,6 +151,9 @@ export async function POST(request: NextRequest) {
         if (!ALLOWED_INVITE_SLOTS.has(slot)) {
           return apiError('Penugasan slot undangan tidak valid.', undefined, 400);
         }
+        if (auth.session?.role === 'operator' && (slot === 'Operator' || slot === 'Kepala Sekolah')) {
+          return apiError('Akses ditolak: Operator hanya berwenang membuat undangan slot guru kelas atau guru mapel.', undefined, 403);
+        }
         const cleanSlot = slot.replace(/\s+/g, '');
         const rawCode = `INV-${randomBytes(8).toString('hex').toUpperCase()}-${cleanSlot}`;
         const codeHash = createHash('sha256').update(rawCode).digest('hex');
@@ -236,12 +239,10 @@ export async function POST(request: NextRequest) {
         if (regSnap.exists()) {
           const regData = (regSnap.val() || {}) as Record<string, unknown>;
           approvedUid = typeof regData.uid === 'string' && regData.uid ? regData.uid : regId;
-          await regRef.set({
-            ...regData,
-            status: 'approved',
-            approvedBy: auth.session?.uid || 'superuser',
-            approvedAt: new Date().toISOString()
-          });
+
+          if (regData.status === 'approved') {
+            return apiError('Permohonan pendaftaran ini sudah disetujui sebelumnya.', undefined, 409);
+          }
 
           const slotStr = typeof regData.slot === 'string' ? regData.slot.trim() : '1A';
           const specialistSubjects = new Set([
@@ -256,6 +257,32 @@ export async function POST(request: NextRequest) {
               : specialistSubjects.has(slotStr)
               ? 'guru_mapel'
               : 'guru_kelas';
+
+          if (auth.session?.role === 'operator') {
+            if (role !== 'guru_kelas' && role !== 'guru_mapel') {
+              return apiError('Akses ditolak: Operator hanya berwenang menyetujui permohonan guru kelas atau guru mapel.', undefined, 403);
+            }
+            const regEmail = typeof regData.email === 'string' ? regData.email.trim().toLowerCase() : '';
+            const linkedAccount = regEmail
+              ? currentAccounts.find((a) => a.email && a.email.toLowerCase() === regEmail)
+              : undefined;
+            if (
+              linkedAccount &&
+              (linkedAccount.role === 'superuser' ||
+                linkedAccount.role === 'kepala_sekolah' ||
+                linkedAccount.role === 'operator')
+            ) {
+              return apiError('Akses ditolak: Operator tidak berwenang menyetujui permohonan yang tertaut ke akun Superuser, Kepala Sekolah, atau Operator.', undefined, 403);
+            }
+          }
+
+          await regRef.set({
+            ...regData,
+            status: 'approved',
+            approvedBy: auth.session?.uid || 'superuser',
+            approvedAt: new Date().toISOString()
+          });
+
           const assignedClass: ClassId = (
             slotStr === 'Kepala Sekolah' || slotStr === 'Operator'
               ? '1A'
@@ -302,6 +329,20 @@ export async function POST(request: NextRequest) {
           }
           await saveAccountsDAL(updatedAccounts);
         } else if (existingAccountIdx >= 0) {
+          const targetAccount = currentAccounts[existingAccountIdx];
+          if (
+            auth.session?.role === 'operator' &&
+            (targetAccount.role === 'superuser' ||
+              targetAccount.role === 'kepala_sekolah' ||
+              targetAccount.role === 'operator')
+          ) {
+            return apiError('Akses ditolak: Operator tidak berwenang mengaktifkan akun Superuser, Kepala Sekolah, atau sesama Operator.', undefined, 403);
+          }
+          const targetStatus = targetAccount.status;
+          if (targetStatus !== 'pending_approval' && auth.session?.role !== 'superuser') {
+            return apiError('Akses ditolak: Hanya Superuser yang berwenang mengaktifkan kembali akun yang tidak berstatus pending_approval.', undefined, 403);
+          }
+
           const updatedAccounts = [...currentAccounts];
           approvedUid = updatedAccounts[existingAccountIdx].uid;
           updatedAccounts[existingAccountIdx] = {

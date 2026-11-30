@@ -19,7 +19,7 @@ export interface UserSession {
   assignedClass: ClassId;
   subject?: SpecialistSubject;
   assignedGradeLevel?: SpecialistGradeLevel;
-  status?: 'active' | 'inactive' | 'pending';
+  status?: 'active' | 'inactive' | 'suspended' | 'pending_approval' | 'pending';
   sessionVersion?: number;
 }
 
