@@ -68,21 +68,34 @@ export async function isAcademicYearLocked(
   if (!academicYear) return false;
   const normKey = normalizeAcademicYearKey(academicYear);
 
-  if (lockedAcademicYearsCache.has(normKey)) {
-    return Boolean(lockedAcademicYearsCache.get(normKey));
-  }
-  if (lockedAcademicYearsCache.has(academicYear.trim())) {
-    return Boolean(lockedAcademicYearsCache.get(academicYear.trim()));
-  }
+  const cacheKey = lockedAcademicYearsCache.has(normKey) ? normKey : academicYear.trim();
+  const cachedLocked = lockedAcademicYearsCache.has(cacheKey)
+    ? Boolean(lockedAcademicYearsCache.get(cacheKey))
+    : undefined;
 
+  let shouldQueryRtdb = false;
+  let adminDatabase: ReturnType<typeof getFirebaseAdmin>['adminDatabase'] | undefined;
   try {
-    const { adminDatabase } = getFirebaseAdmin();
-    const shouldQueryRtdb =
+    const admin = getFirebaseAdmin();
+    adminDatabase = admin.adminDatabase;
+    shouldQueryRtdb =
       Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_KEY) ||
       Boolean(adminDatabase?.ref && 'mock' in (adminDatabase.ref as object));
+  } catch (err) {
+    if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
+      throw new DalError(
+        `Gagal membaca status kunci tahun ajaran '${academicYear}': ${err instanceof Error ? err.message : String(err)}`,
+        'READ_FAILED',
+        `workspaces/${workspaceId}/academicYearsMetadata`,
+        err
+      );
+    }
+  }
 
-    if (shouldQueryRtdb && adminDatabase && typeof adminDatabase.ref === 'function') {
-      const ref = adminDatabase.ref(`workspaces/${workspaceId}/academicYearsMetadata`);
+  if (shouldQueryRtdb && adminDatabase && typeof adminDatabase.ref === 'function') {
+    const metadataPath = `workspaces/${workspaceId}/academicYearsMetadata`;
+    try {
+      const ref = adminDatabase.ref(metadataPath);
       if (ref && typeof ref.get === 'function') {
         const snap = await ref.get();
         if (snap && typeof snap.exists === 'function' && snap.exists()) {
@@ -104,9 +117,18 @@ export async function isAcademicYearLocked(
           }
         }
       }
+    } catch (err) {
+      throw new DalError(
+        `Gagal membaca status kunci tahun ajaran '${academicYear}': ${err instanceof Error ? err.message : String(err)}`,
+        'READ_FAILED',
+        metadataPath,
+        err
+      );
     }
-  } catch {
-    // Safe fallback to in-memory cache and default academic years when RTDB is mocked or unavailable
+  }
+
+  if (cachedLocked !== undefined) {
+    return cachedLocked;
   }
 
   const defaultMatch = DEFAULT_ACADEMIC_YEARS.find(

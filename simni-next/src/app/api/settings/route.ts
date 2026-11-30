@@ -93,6 +93,7 @@ export async function POST(request: NextRequest) {
         try {
           await assertWritableAcademicYear(academicYear, auth.session?.role);
         } catch (lockErr) {
+          if (lockErr instanceof DalError) throw lockErr;
           return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${academicYear} telah dikunci/ditutup.`, undefined, 403);
         }
 
@@ -238,6 +239,7 @@ export async function POST(request: NextRequest) {
       try {
         await assertWritableAcademicYear(parsed.data.academicYear, auth.session?.role);
       } catch (lockErr) {
+        if (lockErr instanceof DalError) throw lockErr;
         return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${parsed.data.academicYear} telah dikunci/ditutup.`, undefined, 403);
       }
 

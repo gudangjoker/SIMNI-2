@@ -104,6 +104,7 @@ export async function POST(request: NextRequest) {
         try {
           await assertWritableAcademicYear(yearParsed.data, session.role);
         } catch (lockErr) {
+          if (lockErr instanceof DalError) throw lockErr;
           return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
         }
         await saveJournalEntryDAL(parsed.data, yearParsed.data);
@@ -150,6 +151,7 @@ export async function POST(request: NextRequest) {
         try {
           await assertWritableAcademicYear(academicYear, session.role);
         } catch (lockErr) {
+          if (lockErr instanceof DalError) throw lockErr;
           return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${academicYear} telah dikunci/ditutup.`, undefined, 403);
         }
 
@@ -215,6 +217,7 @@ export async function POST(request: NextRequest) {
         try {
           await assertWritableAcademicYear(academicYear, session.role);
         } catch (lockErr) {
+          if (lockErr instanceof DalError) throw lockErr;
           return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${academicYear} telah dikunci/ditutup.`, undefined, 403);
         }
 
@@ -256,6 +259,7 @@ export async function POST(request: NextRequest) {
         try {
           await assertWritableAcademicYear(yearParsed.data, session.role);
         } catch (lockErr) {
+          if (lockErr instanceof DalError) throw lockErr;
           return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
         }
         await saveScheduleDAL(parsed.data, classIdParsed.data, yearParsed.data);

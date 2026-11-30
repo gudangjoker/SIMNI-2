@@ -95,6 +95,7 @@ export async function POST(request: NextRequest) {
         try {
           await assertWritableAcademicYear(yearParsed.data, auth.session?.role);
         } catch (lockErr) {
+          if (lockErr instanceof DalError) throw lockErr;
           return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
         }
         await saveLPSTemplateDAL(parsed.data, classIdParsed.data, yearParsed.data);
@@ -128,6 +129,7 @@ export async function POST(request: NextRequest) {
         try {
           await assertWritableAcademicYear(yearParsed.data, auth.session?.role);
         } catch (lockErr) {
+          if (lockErr instanceof DalError) throw lockErr;
           return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
         }
         await saveLPSReportDAL(parsed.data, classIdParsed.data, yearParsed.data);

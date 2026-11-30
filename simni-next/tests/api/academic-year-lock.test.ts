@@ -12,7 +12,7 @@ import { requireAuth } from '@/lib/auth/server-session';
 import { assertWritableAcademicYear } from '@/lib/dal/academic-year-dal';
 import { getStudentsDAL, getMutationsDAL } from '@/lib/dal/students-dal';
 import { getLearningObjectivesDAL } from '@/lib/dal/grades-dal';
-import { dalSet, dalRemove, dalUpdate } from '@/lib/dal/core';
+import { dalSet, dalRemove, dalUpdate, DalError } from '@/lib/dal/core';
 
 const LOCKED_YEAR = '2023-2024';
 const ACTIVE_YEAR = '2026-2027';
@@ -384,6 +384,30 @@ describe('Kunci tahun ajaran pada seluruh route penulisan (tests/api/academic-ye
         expect(res.status).toBe(200);
         expect(body.success).toBe(true);
         expect(assertWritableAcademicYear).toHaveBeenCalledWith(ACTIVE_YEAR, role);
+      });
+
+      it(`${spec.name} — ${role} dibalas 503 dan tidak menulis saat pembacaan kunci gagal`, async () => {
+        vi.mocked(requireAuth).mockResolvedValue({
+          session: {
+            uid: `${role.toUpperCase()}_UID`,
+            name: role === 'operator' ? 'Operator Sekolah' : 'Wali Kelas 1A',
+            email: `${role}@sekolah.id`,
+            role,
+            assignedClass: '1A',
+          },
+        });
+        vi.mocked(assertWritableAcademicYear).mockRejectedValueOnce(
+          new DalError('Gagal membaca status kunci tahun ajaran', 'READ_FAILED', 'workspaces/ws_admin/academicYearsMetadata')
+        );
+
+        const res = await spec.handler(buildRequest(spec, ACTIVE_YEAR));
+        expect(res.status).toBe(503);
+        const body = await res.json();
+        expect(body.success).toBe(false);
+        expect(body.error).toContain('Penyimpanan sementara tidak tersedia');
+        expect(dalSet).not.toHaveBeenCalled();
+        expect(dalUpdate).not.toHaveBeenCalled();
+        expect(dalRemove).not.toHaveBeenCalled();
       });
     }
   }
