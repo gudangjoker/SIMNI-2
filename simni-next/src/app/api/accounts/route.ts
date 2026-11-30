@@ -263,16 +263,23 @@ export async function POST(request: NextRequest) {
               return apiError('Akses ditolak: Operator hanya berwenang menyetujui permohonan guru kelas atau guru mapel.', undefined, 403);
             }
             const regEmail = typeof regData.email === 'string' ? regData.email.trim().toLowerCase() : '';
-            const linkedAccount = regEmail
-              ? currentAccounts.find((a) => a.email && a.email.toLowerCase() === regEmail)
-              : undefined;
-            if (
-              linkedAccount &&
-              (linkedAccount.role === 'superuser' ||
-                linkedAccount.role === 'kepala_sekolah' ||
-                linkedAccount.role === 'operator')
-            ) {
+            const linkedAccounts = currentAccounts.filter(
+              (a) =>
+                a.uid === approvedUid ||
+                (regEmail && a.email && a.email.toLowerCase() === regEmail)
+            );
+            const hasPrivilegedLink = linkedAccounts.some(
+              (a) =>
+                a.role === 'superuser' ||
+                a.role === 'kepala_sekolah' ||
+                a.role === 'operator'
+            );
+            if (hasPrivilegedLink) {
               return apiError('Akses ditolak: Operator tidak berwenang menyetujui permohonan yang tertaut ke akun Superuser, Kepala Sekolah, atau Operator.', undefined, 403);
+            }
+            const hasNonPendingLink = linkedAccounts.some((a) => a.status !== 'pending_approval');
+            if (hasNonPendingLink) {
+              return apiError('Akses ditolak: Operator hanya berwenang menyetujui permohonan yang tertaut ke akun berstatus pending_approval.', undefined, 403);
             }
           }
 

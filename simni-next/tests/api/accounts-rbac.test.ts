@@ -315,4 +315,138 @@ describe('Accounts API - Boundary hak akses operator (tests/api/accounts-rbac.te
     expect(saveAccountsDAL).not.toHaveBeenCalled();
     expect(accountsStore[0].status).toBe('suspended');
   });
+
+  it('14. Operator ditolak menyetujui permohonan baru yang emailnya milik akun inactive (403, tanpa penulisan)', async () => {
+    vi.mocked(requireAuth).mockResolvedValue(sessionFor('operator', 'OP_UID') as never);
+    accountsStore = [
+      {
+        uid: 'GURU_INACTIVE',
+        name: 'Guru Nonaktif',
+        email: 'guru.inactive@sekolah.id',
+        role: 'guru_kelas',
+        assignedClass: '2A',
+        status: 'inactive',
+      },
+    ];
+    h.dbStore.set(`${REG_PREFIX}REG_INACTIVE`, {
+      uid: 'REG_INACTIVE',
+      name: 'Guru Nonaktif',
+      email: 'guru.inactive@sekolah.id',
+      slot: '2A',
+      status: 'pending',
+    });
+
+    const res = await POST(postAccounts({ action: 'approve_registration', regId: 'REG_INACTIVE' }));
+    expect(res.status).toBe(403);
+    expect(saveAccountsDAL).not.toHaveBeenCalled();
+    const stored = h.dbStore.get(`${REG_PREFIX}REG_INACTIVE`) as Record<string, unknown>;
+    expect(stored.status).toBe('pending');
+    expect(accountsStore[0].status).toBe('inactive');
+  });
+
+  it('15. Operator ditolak menyetujui permohonan baru yang emailnya milik akun suspended (403, tanpa penulisan)', async () => {
+    vi.mocked(requireAuth).mockResolvedValue(sessionFor('operator', 'OP_UID') as never);
+    accountsStore = [
+      {
+        uid: 'GURU_SUSPENDED',
+        name: 'Guru Suspended',
+        email: 'guru.suspended@sekolah.id',
+        role: 'guru_kelas',
+        assignedClass: '2A',
+        status: 'suspended',
+      },
+    ];
+    h.dbStore.set(`${REG_PREFIX}REG_SUSPENDED`, {
+      uid: 'REG_SUSPENDED',
+      name: 'Guru Suspended',
+      email: 'guru.suspended@sekolah.id',
+      slot: '2A',
+      status: 'pending',
+    });
+
+    const res = await POST(postAccounts({ action: 'approve_registration', regId: 'REG_SUSPENDED' }));
+    expect(res.status).toBe(403);
+    expect(saveAccountsDAL).not.toHaveBeenCalled();
+    const stored = h.dbStore.get(`${REG_PREFIX}REG_SUSPENDED`) as Record<string, unknown>;
+    expect(stored.status).toBe('pending');
+  });
+
+  it('16. Operator ditolak bila salah satu dari beberapa akun tertaut berstatus inactive (403)', async () => {
+    vi.mocked(requireAuth).mockResolvedValue(sessionFor('operator', 'OP_UID') as never);
+    accountsStore = [
+      {
+        uid: 'GURU_PENDING',
+        name: 'Guru Menunggu',
+        email: 'guru.duplikat@sekolah.id',
+        role: 'guru_kelas',
+        assignedClass: '2A',
+        status: 'pending_approval',
+      },
+      {
+        uid: 'GURU_INACTIVE_DUP',
+        name: 'Guru Nonaktif',
+        email: 'guru.duplikat@sekolah.id',
+        role: 'guru_kelas',
+        assignedClass: '2A',
+        status: 'inactive',
+      },
+    ];
+    h.dbStore.set(`${REG_PREFIX}REG_DUP`, {
+      uid: 'REG_DUP',
+      name: 'Guru Duplikat',
+      email: 'guru.duplikat@sekolah.id',
+      slot: '2A',
+      status: 'pending',
+    });
+
+    const res = await POST(postAccounts({ action: 'approve_registration', regId: 'REG_DUP' }));
+    expect(res.status).toBe(403);
+    expect(saveAccountsDAL).not.toHaveBeenCalled();
+  });
+
+  it('17. Alur normal: operator menyetujui permohonan baru yang tertaut akun pending_approval (200)', async () => {
+    vi.mocked(requireAuth).mockResolvedValue(sessionFor('operator', 'OP_UID') as never);
+    accountsStore = [
+      {
+        uid: 'GURU_PENDING',
+        name: 'Guru Menunggu',
+        email: 'guru.pending@sekolah.id',
+        role: 'guru_kelas',
+        assignedClass: '2A',
+        status: 'pending_approval',
+      },
+    ];
+    h.dbStore.set(`${REG_PREFIX}REG_PENDING`, {
+      uid: 'GURU_PENDING',
+      name: 'Guru Menunggu',
+      email: 'guru.pending@sekolah.id',
+      slot: '2A',
+      status: 'pending',
+    });
+
+    const res = await POST(postAccounts({ action: 'approve_registration', regId: 'REG_PENDING' }));
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.data.status).toBe('approved');
+    expect(accountsStore[0].status).toBe('active');
+  });
+
+  it('18. Operator ditolak mengaktifkan akun kepala_sekolah pending_approval lewat existingAccountIdx (403)', async () => {
+    vi.mocked(requireAuth).mockResolvedValue(sessionFor('operator', 'OP_UID') as never);
+    accountsStore = [
+      {
+        uid: 'KEPSEK_PENDING',
+        name: 'Calon Kepala Sekolah',
+        email: 'kepsek.pending@sekolah.id',
+        role: 'kepala_sekolah',
+        assignedClass: '1A',
+        status: 'pending_approval',
+      },
+    ];
+
+    const res = await POST(postAccounts({ action: 'approve_registration', regId: 'KEPSEK_PENDING' }));
+    expect(res.status).toBe(403);
+    expect(saveAccountsDAL).not.toHaveBeenCalled();
+    expect(accountsStore[0].status).toBe('pending_approval');
+  });
 });
