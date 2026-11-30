@@ -366,6 +366,12 @@ export async function POST(request: NextRequest) {
 
         parsed.data.dicatatOleh = auth.session?.name || parsed.data.dicatatOleh;
 
+        try {
+          await assertWritableAcademicYear(parsed.data.tahunAjaran, auth.session?.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${parsed.data.tahunAjaran} telah dikunci/ditutup.`, undefined, 403);
+        }
+
         const existingMutations = (await getMutationsDAL()) || [];
         if (existingMutations.some((m) => m.id === parsed.data.id)) {
           return apiError('Catatan mutasi dengan ID ini sudah terdaftar.', undefined, 409);

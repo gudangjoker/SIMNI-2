@@ -6,6 +6,7 @@ import { requireAuth, invalidateAccountsCache } from '@/lib/auth/server-session'
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { toSafeSchoolSettingsDTO } from '@/lib/security/dto';
 import { DalError, dalSet, dalUpdate, dalTransactionAdministrative } from '@/lib/dal/core';
+import { assertWritableAcademicYear } from '@/lib/dal/academic-year-dal';
 import { UserSession } from '@/types/auth';
 import { withIdempotency } from '@/lib/security/idempotency';
 import { canReadClass, canWriteClass } from '@/lib/auth/access-policy';
@@ -87,6 +88,12 @@ export async function POST(request: NextRequest) {
 
         if (!canWriteClass(auth.session, classId, { category: 'settings' })) {
           return apiError('Akses ditolak: Anda tidak berwenang memulihkan cadangan kelas ini.', undefined, 403);
+        }
+
+        try {
+          await assertWritableAcademicYear(academicYear, auth.session?.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${academicYear} telah dikunci/ditutup.`, undefined, 403);
         }
 
         if (
@@ -226,6 +233,12 @@ export async function POST(request: NextRequest) {
 
       if (!canWriteClass(auth.session, parsed.data.classId, { category: 'settings' })) {
         return apiError('Akses ditolak: Anda tidak berwenang mengubah pengaturan kelas ini.', undefined, 403);
+      }
+
+      try {
+        await assertWritableAcademicYear(parsed.data.academicYear, auth.session?.role);
+      } catch (lockErr) {
+        return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${parsed.data.academicYear} telah dikunci/ditutup.`, undefined, 403);
       }
 
       await saveSchoolSettingsDAL(parsed.data.settings, parsed.data.classId, parsed.data.academicYear);

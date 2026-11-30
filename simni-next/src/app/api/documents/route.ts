@@ -6,6 +6,7 @@ import { withIdempotency } from '@/lib/security/idempotency';
 import { canWriteClass, canReadClass } from '@/lib/auth/access-policy';
 import { ClassIdSchema, AcademicYearParamSchema } from '@/lib/validations/common-schema';
 import { dalGet, dalSet, dalRemove, DalError } from '@/lib/dal/core';
+import { assertWritableAcademicYear } from '@/lib/dal/academic-year-dal';
 import { logAuditEvent } from '@/lib/audit/audit-service';
 import { getOrGenerateCorrelationId } from '@/lib/security/correlation';
 import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
@@ -88,6 +89,12 @@ export async function POST(request: NextRequest) {
           return apiError('Akses ditolak: tidak berwenang mengelola dokumen kelas ini.', undefined, 403);
         }
 
+        try {
+          await assertWritableAcademicYear(academicYear, session.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${academicYear} telah dikunci/ditutup.`, undefined, 403);
+        }
+
         await dalSet(`Dokumen/${document.ID_dokumen}`, document, classId, academicYear);
 
         await logAuditEvent({
@@ -113,6 +120,12 @@ export async function POST(request: NextRequest) {
 
         if (!canWriteClass(session, classId, { category: 'documents' })) {
           return apiError('Akses ditolak: tidak berwenang menghapus dokumen kelas ini.', undefined, 403);
+        }
+
+        try {
+          await assertWritableAcademicYear(academicYear, session.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${academicYear} telah dikunci/ditutup.`, undefined, 403);
         }
 
         await dalRemove(`Dokumen/${id}`, classId, academicYear);

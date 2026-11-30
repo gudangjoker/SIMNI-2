@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getStudentsDAL, saveStudentDAL, deleteStudentDAL } from '@/lib/dal/students-dal';
 import { DalError } from '@/lib/dal/core';
+import { assertWritableAcademicYear } from '@/lib/dal/academic-year-dal';
 import { StudentSchema } from '@/lib/validations/student-schema';
 import { ClassIdSchema, AcademicYearParamSchema } from '@/lib/validations/common-schema';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
@@ -93,6 +94,12 @@ export async function POST(request: NextRequest) {
         return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola data kelas ${targetClass}.`, undefined, 403);
       }
 
+      try {
+        await assertWritableAcademicYear(parsed.data.academicYear, auth.session?.role);
+      } catch (lockErr) {
+        return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${parsed.data.academicYear} telah dikunci/ditutup.`, undefined, 403);
+      }
+
       const ok = await saveStudentDAL(parsed.data.student, parsed.data.academicYear);
 
       await logAuditEvent({
@@ -163,6 +170,12 @@ export async function DELETE(request: NextRequest) {
           details: { error: 'Unauthorized class delete attempt', targetClass }
         });
         return apiError(`Akses ditolak: Anda tidak memiliki wewenang menghapus siswa di kelas ${targetClass}.`, undefined, 403);
+      }
+
+      try {
+        await assertWritableAcademicYear(parsed.data.academicYear, auth.session?.role);
+      } catch (lockErr) {
+        return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${parsed.data.academicYear} telah dikunci/ditutup.`, undefined, 403);
       }
 
       const ok = await deleteStudentDAL(parsed.data.nisn, parsed.data.classId, parsed.data.academicYear);

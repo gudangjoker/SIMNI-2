@@ -6,6 +6,7 @@ import { requireAuth } from '@/lib/auth/server-session';
 import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { canReadClass, canWriteClass } from '@/lib/auth/access-policy';
 import { DalError } from '@/lib/dal/core';
+import { assertWritableAcademicYear } from '@/lib/dal/academic-year-dal';
 import { withIdempotency } from '@/lib/security/idempotency';
 import { checkContentLength, MAX_JSON_BODY_BYTES } from '@/lib/security/request-size';
 import { logAuditEvent } from '@/lib/audit/audit-service';
@@ -77,6 +78,11 @@ export async function POST(request: NextRequest) {
         if (!canWriteClass(auth.session, parsed.data.Kelas, { category: 'notes' })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang mengelola catatan di kelas ${parsed.data.Kelas}.`, undefined, 403);
         }
+        try {
+          await assertWritableAcademicYear(yearParsed.data, auth.session?.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
+        }
         await saveNoteDAL(parsed.data, yearParsed.data);
         await logAuditEvent({
           requestId: getOrGenerateCorrelationId(request),
@@ -101,6 +107,11 @@ export async function POST(request: NextRequest) {
         }
         if (!canWriteClass(auth.session, classIdParsed.data, { category: 'notes' })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang menghapus catatan di kelas ${classIdParsed.data}.`, undefined, 403);
+        }
+        try {
+          await assertWritableAcademicYear(yearParsed.data, auth.session?.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
         }
         await deleteNoteDAL(body.noteKey, classIdParsed.data, yearParsed.data);
         await logAuditEvent({

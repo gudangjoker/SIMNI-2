@@ -7,6 +7,7 @@ import { canWriteClass, canReadClass } from '@/lib/auth/access-policy';
 import { ClassIdSchema, AcademicYearParamSchema } from '@/lib/validations/common-schema';
 import { dalGet, dalUpdate, DalError } from '@/lib/dal/core';
 import { getStudentsDAL } from '@/lib/dal/students-dal';
+import { assertWritableAcademicYear } from '@/lib/dal/academic-year-dal';
 import { logAuditEvent } from '@/lib/audit/audit-service';
 import { getOrGenerateCorrelationId } from '@/lib/security/correlation';
 import { workspaceIdForClass } from '@/lib/auth/workspace-registry';
@@ -70,6 +71,12 @@ export async function POST(request: NextRequest) {
 
       if (!canWriteClass(session, classId, { category: 'attendance' })) {
         return apiError('Akses ditolak: tidak berwenang mencatat presensi kelas ini.', undefined, 403);
+      }
+
+      try {
+        await assertWritableAcademicYear(academicYear, session.role);
+      } catch (lockErr) {
+        return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${academicYear} telah dikunci/ditutup.`, undefined, 403);
       }
 
       // Validasi bisnis: setiap NISN harus siswa kelas tersebut, dan Kelas record harus sama dengan classId

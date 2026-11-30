@@ -9,6 +9,7 @@ import { apiSuccess, apiError } from '@/lib/utils/api-response';
 import { requireAuth } from '@/lib/auth/server-session';
 import { canReadClass, canWriteClass } from '@/lib/auth/access-policy';
 import { DalError } from '@/lib/dal/core';
+import { assertWritableAcademicYear } from '@/lib/dal/academic-year-dal';
 import { withIdempotency } from '@/lib/security/idempotency';
 import { checkContentLength, MAX_BATCH_GRADES_BYTES } from '@/lib/security/request-size';
 import { logAuditEvent } from '@/lib/audit/audit-service';
@@ -135,6 +136,12 @@ export async function POST(request: NextRequest) {
           }
         }
 
+        try {
+          await assertWritableAcademicYear(yearParsed.data, auth.session?.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
+        }
+
         await saveLearningObjectiveDAL(parsed.data, classId, yearParsed.data);
         return apiSuccess(parsed.data);
       }
@@ -157,6 +164,12 @@ export async function POST(request: NextRequest) {
 
         if (!canWriteClass(auth.session, classId, { category: 'grades', subject: tpMapel })) {
           return apiError(`Akses ditolak: Anda tidak memiliki wewenang menghapus TP untuk mata pelajaran ${tpMapel || ''} di kelas ${classId}.`, undefined, 403);
+        }
+
+        try {
+          await assertWritableAcademicYear(yearParsed.data, auth.session?.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
         }
 
         await deleteLearningObjectiveDAL(body.tpId, classId, yearParsed.data);
@@ -210,6 +223,12 @@ export async function POST(request: NextRequest) {
               403
             );
           }
+        }
+
+        try {
+          await assertWritableAcademicYear(yearParsed.data, auth.session?.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${yearParsed.data} telah dikunci/ditutup.`, undefined, 403);
         }
 
         await saveGradeDAL(parsed.data, classId, yearParsed.data);
@@ -283,6 +302,12 @@ export async function POST(request: NextRequest) {
               );
             }
           }
+        }
+
+        try {
+          await assertWritableAcademicYear(parsed.data.academicYear, auth.session?.role);
+        } catch (lockErr) {
+          return apiError(lockErr instanceof Error ? lockErr.message : `Tahun ajaran ${parsed.data.academicYear} telah dikunci/ditutup.`, undefined, 403);
         }
 
         await saveBatchGradesDAL(parsed.data.grades, classId, parsed.data.academicYear);
